@@ -112,6 +112,8 @@ def read_kinect(lib, want_rgb=False, cutout=True):
         v_ts = ctypes.c_uint32()
         # fmt=0 => FREENECT_VIDEO_RGB (640x480x3)
         v_ret = lib.freenect_sync_get_video(ctypes.byref(video_ptr), ctypes.byref(v_ts), 0, 0)
+        if v_ret != 0 or not video_ptr.value:
+            return depth_payload, {"_rgb_err": v_ret}
         if v_ret == 0 and video_ptr.value:
             rgb_buf = (ctypes.c_uint8 * (RAW_W * RAW_H * 3)).from_address(video_ptr.value)
             rgba = bytearray(RGB_W * RGB_H * 4)
@@ -194,7 +196,11 @@ async def run_bridge():
 
                     await ws.send(json.dumps(depth_payload))
                     if rgb_payload is not None:
-                        await ws.send(json.dumps(rgb_payload))
+                        if "_rgb_err" in rgb_payload:
+                            if frame_count % 24 == 0:
+                                print(f"[Kinect] Aviso: falha ao capturar camera RGB (ret={rgb_payload['_rgb_err']})")
+                        else:
+                            await ws.send(json.dumps(rgb_payload))
                     await asyncio.sleep(1 / 24)
         except Exception as exc:
             print(f"[Kinect] Erro/Desconexao ({exc}). Tentando novamente em 2s...")

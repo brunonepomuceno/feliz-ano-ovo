@@ -134,8 +134,9 @@ function updateHUD(custom) {
     'Ato 5: Túnel Cósmico',
     'Ato 6: Matriz Glitch'
   ];
+  const rgbTag = millis() - lastKinectVideoTime < 2500 ? ' + Kinect RGB' : '';
   const sensor = millis() - lastKinectTime < 1500 ? 'Kinect' : (webcamReady ? 'Webcam' : 'Sem sensor');
-  el.textContent = `${acts[appState.act] || ''} · Paleta: ${appState.palette} · Sensor: ${sensor}`;
+  el.textContent = `${acts[appState.act] || ''} · Paleta: ${appState.palette} · Sensor: ${sensor}${rgbTag}`;
 }
 
 async function initAudio() {
