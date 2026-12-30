@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+set -u
+
+ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
+cd "$ROOT_DIR"
+
+PYTHON_BIN="${PYTHON_BIN:-$ROOT_DIR/.venv/bin/python}"
+SERIAL_PORT="${SERIAL_PORT:-/dev/cu.usbmodem1401}"
+
+PIDS=()
+
+cleanup() {
+  echo ""
+  echo "[start.sh] Encerrando todos os processos..."
+  for pid in "${PIDS[@]:-}"; do
+    if kill -0 "$pid" 2>/dev/null; then
+      kill "$pid" 2>/dev/null || true
+    fi
+  done
+  wait 2>/dev/null || true
+  echo "[start.sh] Tudo encerrado."
+}
+
+trap cleanup EXIT INT TERM
+
+echo "========================================"
+echo "  ECOS DA VIRADA — Iniciando Tudo"
+echo "========================================"
+
+# 1. Servidor Node.js (Projecao + Tablets + WebSocket)
+npm run dev &
+PIDS+=($!)
+
+sleep 1.5
+
+# 2. Ponte LEDs (Arduino UNO) — só sobe se a porta USB existir
+if [ -e "$SERIAL_PORT" ]; then
+  echo "[start.sh] Arduino detectado em $SERIAL_PORT. Iniciando ponte LED..."
+  WS_URL="ws://localhost:3000" SERIAL_PORT="$SERIAL_PORT" "$PYTHON_BIN" arduino/uno_ws_bridge.py &
+  PIDS+=($!)
+else
+  echo "[start.sh] Aviso: Arduino nao encontrado em $SERIAL_PORT (rodando sem LEDs)."
+fi
+
+# 3. Ponte Kinect
+echo "[start.sh] Iniciando ponte Kinect..."
+WS_URL="ws://localhost:3000" "$PYTHON_BIN" kinect/bridge.py &
+PIDS+=($!)
+
+echo "[start.sh] Todos os servicos iniciados. Pressione Ctrl+C para parar tudo."
+wait
