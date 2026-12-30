@@ -32,8 +32,13 @@ O `start.sh` sobe o servidor Node, inicia o **Kinect primeiro**, aguarda 3 segun
 
 ### 3. Abrir nas telas
 - **Projeção (MacBook / Projetor):** `http://localhost:3000/` (clique na tela para liberar áudio/microfone e tela cheia).
+- **QR Codes locais (Offline):** `http://localhost:3000/qr` (gera QR Codes locais para `/arte` e `/vj`).
 - **Painel VJ (Tablet 1):** `http://<IP-DO-MAC>:3000/vj`
 - **Mural dos Amigos (Tablet 2):** `http://<IP-DO-MAC>:3000/arte`
+
+### 4. Modo 100% Offline (Fazenda / Sem Internet)
+Todas as bibliotecas (`p5.js`, `@mediapipe/face_mesh` e `qrcode`) são servidas localmente em `/vendor/` e `/api/qr`, sem depender de CDNs externos.
+Veja o passo a passo completo de rede local sem internet em [OFFLINE_FAZENDA.md](file:///Users/bl4k.code/Developer/feliz-ano-ovo/OFFLINE_FAZENDA.md).
 
 ---
 

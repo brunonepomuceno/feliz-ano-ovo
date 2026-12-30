@@ -607,7 +607,7 @@ function ensureFaceMesh() {
   faceMeshInit = true;
   try {
     faceMesh = new FaceMesh({
-      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`
+      locateFile: (file) => `/vendor/face_mesh/${file}`
     });
     faceMesh.setOptions({
       maxNumFaces: 3,

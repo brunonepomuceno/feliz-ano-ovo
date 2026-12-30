@@ -2,6 +2,7 @@ const express = require('express');
 const http = require('http');
 const os = require('os');
 const path = require('path');
+const QRCode = require('qrcode');
 const { WebSocketServer } = require('ws');
 
 const PORT = process.env.PORT || 3000;
@@ -10,6 +11,8 @@ const server = http.createServer(app);
 const wss = new WebSocketServer({ server });
 
 app.use(express.static(path.join(__dirname, '..', 'public')));
+app.use('/vendor/p5.min.js', express.static(path.join(__dirname, '..', 'node_modules', 'p5', 'lib', 'p5.min.js')));
+app.use('/vendor/face_mesh', express.static(path.join(__dirname, '..', 'node_modules', '@mediapipe', 'face_mesh')));
 
 app.get('/vj', (_req, res) => {
   res.sendFile(path.join(__dirname, '..', 'public', 'vj.html'));
@@ -17,6 +20,28 @@ app.get('/vj', (_req, res) => {
 
 app.get('/arte', (_req, res) => {
   res.sendFile(path.join(__dirname, '..', 'public', 'arte.html'));
+});
+
+app.get('/qr', (_req, res) => {
+  res.sendFile(path.join(__dirname, '..', 'public', 'qr.html'));
+});
+
+app.get('/api/qr', async (_req, res) => {
+  try {
+    const ips = getLocalIPs();
+    const primaryHost = ips[0] || `${os.hostname().replace(/\.local$/, '')}.local`;
+    const targets = [
+      { title: 'Mural dos Amigos (/arte)', desc: 'Para os convidados mandarem desejos e desenharem', url: `http://${primaryHost}:${PORT}/arte` },
+      { title: 'Painel VJ (/vj)', desc: 'Seu controle remoto da festa', url: `http://${primaryHost}:${PORT}/vj` }
+    ];
+    const items = await Promise.all(targets.map(async (t) => ({
+      ...t,
+      qrDataUrl: await QRCode.toDataURL(t.url, { width: 320, margin: 2, color: { dark: '#000000', light: '#ffffff' } })
+    })));
+    res.json({ ips, hostname: os.hostname(), items });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 const state = {
@@ -155,6 +180,7 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log('  ECOS DA VIRADA — Servidor Ativo');
   console.log('========================================');
   console.log(`  Projeção (Mac): http://localhost:${PORT}/`);
+  console.log(`  QR Codes:       http://localhost:${PORT}/qr`);
   for (const ip of ips) {
     console.log(`  Painel VJ:      http://${ip}:${PORT}/vj`);
     console.log(`  Tablet Amigos:  http://${ip}:${PORT}/arte`);
