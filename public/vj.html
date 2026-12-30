@@ -147,6 +147,16 @@
       <button data-pal="aurora" onclick="setPalette('aurora')">Aurora</button>
       <button data-pal="fogo" onclick="setPalette('fogo')">Fogo</button>
     </div>
+
+    <label style="margin-top:12px;">Efeitos Exclusivos de LED (Estilo NONOTAK):</label>
+    <div class="grid" style="margin-top:6px;">
+      <button data-led="0" class="active" onclick="setLedEffect(0)">Sincronizado (Padrão)</button>
+      <button data-led="1" onclick="setLedEffect(1)">DUAL Laser Sweep</button>
+      <button data-led="2" onclick="setLedEffect(2)">Strobe Cinético</button>
+      <button data-led="3" onclick="setLedEffect(3)">Scanner / Radar</button>
+      <button data-led="4" onclick="setLedEffect(4)">Pulso Central</button>
+      <button data-led="5" onclick="setLedEffect(5)">Flicker Industrial</button>
+    </div>
   </div>
 
   <div class="section">
@@ -194,6 +204,7 @@
 
     function setAct(act) { send({ type: 'set_state', patch: { act } }); }
     function setPalette(palette) { send({ type: 'set_state', patch: { palette } }); }
+    function setLedEffect(ledEffect) { send({ type: 'set_state', patch: { ledEffect } }); }
     function startCountdown(seconds) { send({ type: 'start_countdown', seconds }); }
 
     function updateWebcamBlend(val) {
@@ -256,6 +267,9 @@
       });
       document.querySelectorAll('[data-pal]').forEach(b => {
         b.classList.toggle('active', b.dataset.pal === state.palette);
+      });
+      document.querySelectorAll('[data-led]').forEach(b => {
+        b.classList.toggle('active', Number(b.dataset.led) === (state.ledEffect || 0));
       });
       document.querySelectorAll('[data-fx]').forEach(b => {
         b.classList.toggle('active', b.dataset.fx === (state.postEffect || 'nenhum'));

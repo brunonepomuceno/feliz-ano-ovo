@@ -27,6 +27,7 @@ async def main():
                 print("[Arduino UNO] Conectado ao servidor visual!")
                 act = 1
                 pal = 0
+                led_fx = 0
                 last_kinect_send = 0.0
                 async for raw in ws:
                     msg = json.loads(raw)
@@ -35,6 +36,10 @@ async def main():
                         st = msg.get("state", {})
                         act = st.get("act", act)
                         pal = PALETTE_MAP.get(st.get("palette", "dourado"), 0)
+                        new_fx = int(st.get("ledEffect", led_fx))
+                        if new_fx != led_fx:
+                            led_fx = new_fx
+                            ser.write(f"L:{led_fx}\n".encode())
                         ser.write(f"E:{act},{pal},120\n".encode())
                     elif t == "audio_energy":
                         act = msg.get("act", act)

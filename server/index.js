@@ -32,6 +32,7 @@ const state = {
   videoBlendMode: 'screen', // 'screen' | 'add' | 'normal' | 'difference' ...
   postEffect: 'nenhum', // nenhum | psicodelico | acido | derretido | keyzado | delirios | surrealismo
   faceEffect: 'nenhum', // nenhum | olho_gigante | boca_monstro | cabeca_balao | espelho_alien | mascara_cyber | glitch_facial
+  ledEffect: 0, // 0: Sincronizado, 1: DUAL Sweep, 2: Strobe Cinetico, 3: Scanner, 4: Pulso Central, 5: Flicker Industrial
   countdownEnd: null, // timestamp ms
   wishes: ['2027', 'Saúde', 'Alegria', 'Luz'],
   kinectActive: false,
