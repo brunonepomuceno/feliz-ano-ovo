@@ -1,35 +1,60 @@
 # Ecos da Virada — Intervenção Visual Interativa
 
-Projeto 100% software livre e editável pelo terminal para projeção interativa de Ano Novo.
+Projeto 100% software livre e editável pelo terminal para projeção interativa de Ano Novo com **Kinect v1**, **Webcam**, **Arduino UNO (WS2812B)** e **Tablets (Android e iPadOS)**.
 
 ## Estrutura
 - `server/index.js`: Servidor Node.js (Express + WebSockets) para projeção, tablets e LEDs.
-- `public/index.html` e `public/sketch.js`: Projeção em `p5.js` (4 atos + fallback automático de Webcam).
-- `public/vj.html`: Painel de controle VJ (acesse `/vj` no Android ou iPad).
-- `public/arte.html`: Mural de desejos e desenho ao vivo (acesse `/arte` no outro tablet).
-- `kinect/bridge.py`: Ponte Python para Kinect v1 (somente Depth / Stream 80, com auto-reconexão).
-- `arduino/ws2812b_uno_q/ws2812b_uno_q.ino`: Sketch para a fita LED WS2812B.
+- `public/index.html` e `public/sketch.js`: Projeção em `p5.js` (6 atos + fogos hi-tech na virada + 17 modos de mesclagem estilo Photoshop + faders suaves + fusão simultânea de Kinect e Webcam).
+- `public/vj.html`: Painel de controle VJ (`/vj` no Android ou iPad), com controle de atos, paletas, câmeras reais, mesclagem, motor do Kinect e ajustes finos (intensidade até 255% e ganho de microfone até 6.0x).
+- `public/arte.html`: Mural de desejos e desenho ao vivo (`/arte` no outro tablet).
+- `kinect/bridge.py`: Ponte Python para Kinect v1 via `libfreenect_sync.dylib` (Depth + RGB/Depth-Cam fallback + motor auto-seguir vertical + auto-reconexão).
+- `arduino/ws2812b_uno_q/ws2812b_uno_q.ino`: Sketch para fita LED `WS2812B` no **Arduino UNO**.
 - `arduino/uno_ws_bridge.py`: Ponte WebSocket → Serial para o Arduino UNO no Mac.
+- `start.sh` / `restart.sh` / `stop.sh`: Scripts para subir, reiniciar e encerrar todos os serviços juntos.
+
+---
 
 ## Como rodar pelo terminal
 
-### 1. Instalar dependências e subir o servidor
+### 1. Instalar dependências (primeira vez)
 ```bash
 npm install
-npm run dev
+.venv/bin/python -m pip install -r kinect/requirements.txt pyserial
 ```
-O terminal vai mostrar os links exatos da sua rede local (ex: `http://192.168.1.50:3000/vj` e `/arte`) para abrir nos tablets Android e iPadOS.
 
-### 2. Abrir a projeção
-Abra `http://localhost:3000/` no navegador do MacBook, jogue para a tela do projetor e clique para ativar o áudio e tela cheia.
-
-### 3. Ligar o Kinect (em outro terminal)
+### 2. Iniciar tudo com um comando
 ```bash
-pip3 install -r kinect/requirements.txt
-python3 kinect/bridge.py
+./start.sh
 ```
-*(Se o Kinect desconectar ou não estiver plugado, a projeção usa a Webcam automaticamente como plano B.)*
+O `start.sh` sobe o servidor Node, inicia o **Kinect primeiro**, aguarda 3 segundos e conecta o **Arduino UNO** detectando automaticamente a porta `/dev/cu.usbmodem*`.
+- Para reiniciar tudo: `./restart.sh`
+- Para parar tudo: `./stop.sh` (a aba do navegador continua rodando o cache local até ser fechada ou recarregada com `Cmd+R`).
 
-### 4. LEDs WS2812B no Arduino UNO
-1. Suba o sketch para o Arduino UNO (requer biblioteca `Adafruit_NeoPixel`).
-2. Rode `.venv/bin/python arduino/uno_ws_bridge.py` (já configurado para `ws://localhost:3000` e `/dev/cu.usbmodem1401`).
+### 3. Abrir nas telas
+- **Projeção (MacBook / Projetor):** `http://localhost:3000/` (clique na tela para liberar áudio/microfone e tela cheia).
+- **Painel VJ (Tablet 1):** `http://<IP-DO-MAC>:3000/vj`
+- **Mural dos Amigos (Tablet 2):** `http://<IP-DO-MAC>:3000/arte`
+
+---
+
+## Aprendizados & Troubleshooting (Kinect v1 no macOS)
+
+### 1. Erro de firmware `audios.bin` (`upload_firmware failed: -2`)
+Alguns modelos de Kinect v1 exigem o arquivo `audios.bin` em `~/.libfreenect/`. Para baixar usando o script oficial do `libfreenect`:
+```bash
+mkdir -p ~/.libfreenect && cd /tmp && python3 /opt/homebrew/Cellar/libfreenect/0.7.5/share/fwfetcher.py ~/.libfreenect/audios.bin
+```
+
+### 2. `Isochronous transfer error: 1`, `LIBUSB_ERROR_OTHER` ou `LIBUSB_ERROR_NO_DEVICE`
+- **Portas USB separadas:** Nunca ligue o Kinect no mesmo hub USB-C que o Arduino UNO ou outros periféricos. O Kinect consome banda isócrona contínua e cai se dividir o barramento. Use-o **sozinho** em uma porta USB-C do MacBook (de preferência com adaptador USB-C → USB-A direto).
+- **Alívio de tensão no cabo:** O cabo do Kinect é pesado e qualquer toque no hub USB-C derruba a conexão (`USB camera marked dead`). Apoie o adaptador na mesa e prenda o cabo com fita para não fazer alavanca.
+- **Fonte 12V obrigatória:** O USB alimenta só o acelerômetro; os sensores de câmera e o motor só funcionam com a fonte 12V na tomada (LED verde aceso na frente do Kinect).
+- **Como recuperar se cair:** Rode `./stop.sh`, desplugue e plugue o cabo USB do Kinect e rode `./start.sh`.
+
+### 3. Câmera RGB do Kinect (`Stream 70`) no macOS
+- Se o hub USB-C não aguentar `RGB + Depth` simultaneamente, o `kinect/bridge.py` gera automaticamente a imagem da própria câmera de profundidade (**Depth-Cam**) em `120x90`, mantendo o slider **Kinect Real**, o **Recorte de Fundo** e os **17 modos de mesclagem** funcionando.
+- A projeção combina **Kinect + Webcam** ao mesmo tempo: mesmo se o Kinect desconectar, a Webcam mantém a detecção de movimento ativa sem travar a festa.
+
+### 4. Motor do Kinect
+- O motor do Kinect v1 inclina apenas na **vertical** (`-25°` a `+25°`).
+- O `bridge.py` aplica zona morta e intervalo mínimo de `0,65s` entre comandos para proteger as engrenagens. Pelo `/vj`, é possível ligar/desligar o **Auto-Seguir**, ajustar o ângulo manualmente no slider ou clicar em **`0°`** para centralizar.
