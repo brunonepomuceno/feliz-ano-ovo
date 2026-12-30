@@ -62,6 +62,18 @@ let screenFlash = 0;
 let shakeAmount = 0;
 let midnightTriggered = false;
 
+// Faders suaves (sem corte seco nas trocas)
+let smoothIntensity = 0.75;
+let smoothWebcamBlend = 0;
+let smoothKinectBlend = 0;
+let prevAct = 1;
+let activeAct = 1;
+let actFade = 1.0;
+let prevBlendOp = 'screen';
+let activeBlendOp = 'screen';
+let blendFade = 1.0;
+let smoothPaletteCols = null;
+
 function connectWS() {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
   ws = new WebSocket(`${proto}://${location.host}`);
@@ -76,7 +88,21 @@ function connectWS() {
     const msg = JSON.parse(event.data);
     if (msg.type === 'state') {
       const prevEnd = appState.countdownEnd;
+      const oldAct = appState.act;
+      const oldBlend = resolveCompositeOperation(appState.videoBlendMode);
       appState = { ...appState, ...msg.state };
+
+      if (appState.act !== oldAct) {
+        prevAct = activeAct;
+        activeAct = appState.act;
+        actFade = 0.0;
+      }
+      const newBlend = resolveCompositeOperation(appState.videoBlendMode);
+      if (newBlend !== oldBlend) {
+        prevBlendOp = activeBlendOp;
+        activeBlendOp = newBlend;
+        blendFade = 0.0;
+      }
       if (appState.countdownEnd && appState.countdownEnd !== prevEnd) {
         midnightTriggered = false;
       }
@@ -391,7 +417,17 @@ function windowResized() {
 }
 
 function getPaletteColors() {
-  return PALETTES[appState.palette] || PALETTES.dourado;
+  const target = PALETTES[appState.palette] || PALETTES.dourado;
+  if (!smoothPaletteCols) {
+    smoothPaletteCols = target.map(hex => color(hex));
+    return target;
+  }
+  const out = [];
+  for (let i = 0; i < target.length; i++) {
+    smoothPaletteCols[i] = lerpColor(smoothPaletteCols[i], color(target[i]), 0.06);
+    out.push(smoothPaletteCols[i].toString('#rrggbb'));
+  }
+  return out;
 }
 
 function syncWishes() {
@@ -493,8 +529,8 @@ function triggerBurst(hexColor) {
   }
 }
 
-function resolveCompositeOperation() {
-  const m = appState.videoBlendMode;
+function resolveCompositeOperation(modeOverride) {
+  const m = modeOverride || appState.videoBlendMode;
   if (m === 'normal') return 'source-over';
   if (m === 'add') return 'lighter';
   const valid = new Set([
@@ -507,26 +543,22 @@ function resolveCompositeOperation() {
   return valid.has(m) ? m : 'screen';
 }
 
-function drawRealVideoLayers() {
-  const hasWebcam = webcamReady && webcamCapture && appState.webcamBlend > 0.02;
-  const hasKinect = kinectImg && appState.kinectBlend > 0.02 && (millis() - lastKinectVideoTime < 2500);
-  if (!hasWebcam && !hasKinect) return;
-
+function drawVideoPass(compositeOp, webcamAlpha, kinectAlpha, hasWebcam, hasKinect) {
   push();
   const prevOp = drawingContext.globalCompositeOperation;
-  drawingContext.globalCompositeOperation = resolveCompositeOperation();
+  drawingContext.globalCompositeOperation = compositeOp;
 
-  if (hasWebcam) {
+  if (hasWebcam && webcamAlpha > 0.005) {
     push();
     translate(width, 0);
     scale(-1, 1);
-    tint(255, appState.webcamBlend * 255);
+    tint(255, webcamAlpha * 255);
     image(webcamCapture, 0, 0, width, height);
     pop();
   }
 
-  if (hasKinect) {
-    tint(255, appState.kinectBlend * 255);
+  if (hasKinect && kinectAlpha > 0.005) {
+    tint(255, kinectAlpha * 255);
     image(kinectImg, 0, 0, width, height);
   }
 
@@ -535,12 +567,41 @@ function drawRealVideoLayers() {
   pop();
 }
 
+function drawRealVideoLayers() {
+  const hasWebcam = webcamReady && webcamCapture && smoothWebcamBlend > 0.01;
+  const hasKinect = kinectImg && smoothKinectBlend > 0.01 && (millis() - lastKinectVideoTime < 2500);
+  if (!hasWebcam && !hasKinect) return;
+
+  if (blendFade < 1.0 && prevBlendOp !== activeBlendOp) {
+    drawVideoPass(prevBlendOp, smoothWebcamBlend * (1 - blendFade), smoothKinectBlend * (1 - blendFade), hasWebcam, hasKinect);
+    drawVideoPass(activeBlendOp, smoothWebcamBlend * blendFade, smoothKinectBlend * blendFade, hasWebcam, hasKinect);
+  } else {
+    drawVideoPass(activeBlendOp, smoothWebcamBlend, smoothKinectBlend, hasWebcam, hasKinect);
+  }
+}
+
+function renderActById(actId) {
+  if (actId === 1) drawAct1Constellation();
+  else if (actId === 2) drawAct2Party();
+  else if (actId === 3) drawAct3Portal();
+  else if (actId === 4) drawAct4Liquid();
+  else if (actId === 5) drawAct5Tunnel();
+  else if (actId === 6) drawAct6Glitch();
+}
+
 function draw() {
   updateAudio();
   sampleWebcamAsGrid();
   combineSensors();
 
-  const fadeAlpha = appState.act === 4 ? 18 : (appState.act === 2 || appState.act === 5 ? 36 : 26);
+  // Atualiza faders suaves
+  smoothIntensity = lerp(smoothIntensity, appState.intensity, 0.08);
+  smoothWebcamBlend = lerp(smoothWebcamBlend, appState.webcamBlend || 0, 0.08);
+  smoothKinectBlend = lerp(smoothKinectBlend, appState.kinectBlend || 0, 0.08);
+  if (actFade < 1.0) actFade = min(1.0, actFade + 0.035);
+  if (blendFade < 1.0) blendFade = min(1.0, blendFade + 0.035);
+
+  const fadeAlpha = activeAct === 4 ? 18 : (activeAct === 2 || activeAct === 5 ? 36 : 26);
   background(0, 0, 0, fadeAlpha);
 
   push();
@@ -551,12 +612,17 @@ function draw() {
     shakeAmount = 0;
   }
 
-  if (appState.act === 1) drawAct1Constellation();
-  else if (appState.act === 2) drawAct2Party();
-  else if (appState.act === 3) drawAct3Portal();
-  else if (appState.act === 4) drawAct4Liquid();
-  else if (appState.act === 5) drawAct5Tunnel();
-  else if (appState.act === 6) drawAct6Glitch();
+  const savedIntensity = appState.intensity;
+  if (actFade < 1.0 && prevAct !== activeAct) {
+    appState.intensity = smoothIntensity * (1.0 - actFade);
+    renderActById(prevAct);
+    appState.intensity = smoothIntensity * actFade;
+    renderActById(activeAct);
+  } else {
+    appState.intensity = smoothIntensity;
+    renderActById(activeAct);
+  }
+  appState.intensity = savedIntensity;
 
   // Mescla imagem real da Webcam e/ou Kinect com os efeitos visuais
   drawRealVideoLayers();
@@ -941,6 +1007,9 @@ class Particle {
 function keyPressed() {
   if (['1', '2', '3', '4', '5', '6'].includes(key)) {
     const act = Number(key);
+    prevAct = activeAct;
+    activeAct = act;
+    actFade = 0.0;
     appState.act = act;
     if (ws && ws.readyState === 1) {
       ws.send(JSON.stringify({ type: 'set_state', patch: { act } }));
