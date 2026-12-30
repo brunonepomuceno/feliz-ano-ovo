@@ -24,9 +24,11 @@ let appState = {
 
 // Kinect / Sensor
 let kinectGrid = null;
+let rawKinectGrid = null;
 let kinectCols = 32;
 let kinectRows = 24;
 let kinectCenter = { x: 0.5, y: 0.5, energy: 0 };
+let rawKinectCenter = { x: 0.5, y: 0.5, energy: 0 };
 let lastKinectTime = 0;
 let kinectImg = null;
 let lastKinectVideoTime = 0;
@@ -34,6 +36,8 @@ let lastKinectVideoTime = 0;
 // Webcam Fallback + Real Image
 let webcamCapture = null;
 let prevCamFrame = null;
+let webcamGrid = null;
+let webcamCenter = { x: 0.5, y: 0.5, energy: 0 };
 let webcamReady = false;
 const CAM_W = 320;
 const CAM_H = 240;
@@ -79,10 +83,10 @@ function connectWS() {
       syncWishes();
       updateHUD();
     } else if (msg.type === 'kinect_frame') {
-      kinectGrid = msg.grid || null;
+      rawKinectGrid = msg.grid || null;
       kinectCols = msg.cols || 32;
       kinectRows = msg.rows || 24;
-      kinectCenter = msg.center || { x: 0.5, y: 0.5, energy: 0 };
+      rawKinectCenter = msg.center || { x: 0.5, y: 0.5, energy: 0 };
       lastKinectTime = millis();
     } else if (msg.type === 'kinect_video') {
       decodeKinectVideo(msg);
@@ -319,17 +323,39 @@ function sampleWebcamAsGrid() {
     }
   }
 
-  kinectGrid = grid;
-  kinectCols = w;
-  kinectRows = h;
+  webcamGrid = grid;
   if (count > 3) {
-    kinectCenter = {
-      x: lerp(kinectCenter.x, sumX / count, 0.25),
-      y: lerp(kinectCenter.y, sumY / count, 0.25),
+    webcamCenter = {
+      x: lerp(webcamCenter.x, sumX / count, 0.25),
+      y: lerp(webcamCenter.y, sumY / count, 0.25),
       energy: constrain(count / 120, 0, 1)
     };
   } else {
-    kinectCenter.energy *= 0.9;
+    webcamCenter.energy *= 0.9;
+  }
+}
+
+function combineSensors() {
+  const kinectOnline = millis() - lastKinectTime < 1500 && rawKinectGrid;
+  if (!kinectOnline) {
+    kinectGrid = webcamGrid;
+    kinectCenter = webcamCenter;
+    return;
+  }
+  if (!webcamGrid || webcamGrid.length !== rawKinectGrid.length) {
+    kinectGrid = rawKinectGrid;
+    kinectCenter = rawKinectCenter;
+    return;
+  }
+  const merged = new Array(rawKinectGrid.length);
+  for (let i = 0; i < rawKinectGrid.length; i++) {
+    merged[i] = max(rawKinectGrid[i], webcamGrid[i]);
+  }
+  kinectGrid = merged;
+  if (webcamCenter.energy > rawKinectCenter.energy) {
+    kinectCenter = webcamCenter;
+  } else {
+    kinectCenter = rawKinectCenter;
   }
 }
 
@@ -503,10 +529,8 @@ function drawRealVideoLayers() {
 
 function draw() {
   updateAudio();
-
-  if (millis() - lastKinectTime > 1500) {
-    sampleWebcamAsGrid();
-  }
+  sampleWebcamAsGrid();
+  combineSensors();
 
   const fadeAlpha = appState.act === 4 ? 18 : (appState.act === 2 || appState.act === 5 ? 36 : 26);
   background(0, 0, 0, fadeAlpha);

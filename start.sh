@@ -5,7 +5,9 @@ ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT_DIR"
 
 PYTHON_BIN="${PYTHON_BIN:-$ROOT_DIR/.venv/bin/python}"
-SERIAL_PORT="${SERIAL_PORT:-/dev/cu.usbmodem1401}"
+if [ -z "${SERIAL_PORT:-}" ]; then
+  SERIAL_PORT=$(ls /dev/cu.usbmodem* /dev/cu.usbserial* 2>/dev/null | head -n 1 || true)
+fi
 
 PIDS=()
 
@@ -41,12 +43,12 @@ PIDS+=($!)
 sleep 3.0
 
 # 3. Ponte LEDs (Arduino UNO) — só sobe se a porta USB existir
-if [ -e "$SERIAL_PORT" ]; then
+if [ -n "$SERIAL_PORT" ] && [ -e "$SERIAL_PORT" ]; then
   echo "[start.sh] Arduino detectado em $SERIAL_PORT. Iniciando ponte LED..."
   WS_URL="ws://localhost:3000" SERIAL_PORT="$SERIAL_PORT" "$PYTHON_BIN" arduino/uno_ws_bridge.py &
   PIDS+=($!)
 else
-  echo "[start.sh] Aviso: Arduino nao encontrado em $SERIAL_PORT (rodando sem LEDs)."
+  echo "[start.sh] Aviso: Arduino nao encontrado em /dev/cu.usb* (rodando sem LEDs)."
 fi
 
 echo "[start.sh] Todos os servicos iniciados. Pressione Ctrl+C para parar tudo."
