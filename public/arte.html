@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Mural da Virada — Desenhe e Mande Desejos</title>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: #0b0d12;
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    header {
+      padding: 12px 14px;
+      background: #151923;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    input[type="text"] {
+      flex: 1;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid #2b3344;
+      background: #0b0d12;
+      color: #fff;
+      font-size: 1rem;
+    }
+    button {
+      padding: 10px 14px;
+      border-radius: 8px;
+      border: none;
+      background: #ffd166;
+      color: #111;
+      font-weight: 700;
+      font-size: 0.95rem;
+      cursor: pointer;
+    }
+    .colors {
+      display: flex;
+      gap: 8px;
+      padding: 8px 14px;
+      background: #11141c;
+      align-items: center;
+      font-size: 0.85rem;
+      color: #9aa3b2;
+    }
+    .dot {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      cursor: pointer;
+    }
+    .dot.active { border-color: #fff; transform: scale(1.12); }
+    canvas {
+      flex: 1;
+      width: 100%;
+      touch-action: none;
+      background: radial-gradient(circle at center, #141824 0%, #07080c 100%);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <input id="wish-input" type="text" maxlength="32" placeholder="Digite um desejo para 2027..." />
+    <button onclick="sendWish()">Enviar</button>
+  </header>
+  <div class="colors">
+    <span>Desenhe na parede:</span>
+    <div class="dot active" style="background:#ffd166" onclick="pickColor('#ffd166', this)"></div>
+    <div class="dot" style="background:#00f5d4" onclick="pickColor('#00f5d4', this)"></div>
+    <div class="dot" style="background:#f15bb5" onclick="pickColor('#f15bb5', this)"></div>
+    <div class="dot" style="background:#ffffff" onclick="pickColor('#ffffff', this)"></div>
+  </div>
+  <canvas id="pad"></canvas>
+
+  <script>
+    let ws;
+    let currentColor = '#ffd166';
+    const canvas = document.getElementById('pad');
+    const ctx = canvas.getContext('2d');
+    let drawing = false;
+    let lastPt = null;
+
+    function resize() {
+      canvas.width = canvas.clientWidth;
+      canvas.height = canvas.clientHeight;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    function connect() {
+      const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+      ws = new WebSocket(`${proto}://${location.host}`);
+      ws.onclose = () => setTimeout(connect, 1500);
+      ws.onmessage = (ev) => {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === 'clear_drawing') {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+      };
+    }
+    connect();
+
+    function pickColor(c, el) {
+      currentColor = c;
+      document.querySelectorAll('.dot').forEach(d => d.classList.remove('active'));
+      el.classList.add('active');
+    }
+
+    function sendWish() {
+      const input = document.getElementById('wish-input');
+      const text = input.value.trim();
+      if (!text || !ws || ws.readyState !== 1) return;
+      ws.send(JSON.stringify({ type: 'add_wish', text }));
+      input.value = '';
+    }
+
+    function getPos(e) {
+      const rect = canvas.getBoundingClientRect();
+      const t = e.touches ? e.touches[0] : e;
+      return {
+        x: (t.clientX - rect.left) / rect.width,
+        y: (t.clientY - rect.top) / rect.height
+      };
+    }
+
+    function startDraw(e) {
+      drawing = true;
+      lastPt = getPos(e);
+    }
+
+    function moveDraw(e) {
+      if (!drawing || !lastPt) return;
+      const pt = getPos(e);
+      ctx.strokeStyle = currentColor;
+      ctx.lineWidth = 5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(lastPt.x * canvas.width, lastPt.y * canvas.height);
+      ctx.lineTo(pt.x * canvas.width, pt.y * canvas.height);
+      ctx.stroke();
+
+      if (ws && ws.readyState === 1) {
+        ws.send(JSON.stringify({
+          type: 'draw_stroke',
+          stroke: { x1: lastPt.x, y1: lastPt.y, x2: pt.x, y2: pt.y, color: currentColor, size: 10 }
+        }));
+      }
+      lastPt = pt;
+    }
+
+    function endDraw() {
+      drawing = false;
+      lastPt = null;
+    }
+
+    canvas.addEventListener('pointerdown', startDraw);
+    canvas.addEventListener('pointermove', moveDraw);
+    window.addEventListener('pointerup', endDraw);
+  </script>
+</body>
+</html>

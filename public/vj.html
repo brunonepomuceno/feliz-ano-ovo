@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Painel VJ — Ecos da Virada</title>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body {
+      margin: 0;
+      padding: 16px;
+      background: #0d0f14;
+      color: #f4f4f6;
+      max-width: 680px;
+      margin-inline: auto;
+    }
+    h1 { font-size: 1.25rem; margin: 0 0 12px; color: #ffd166; }
+    .section {
+      background: #171b24;
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+    .section h2 { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.08em; color: #9aa3b2; margin: 0 0 10px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    button {
+      padding: 14px 10px;
+      border: 1px solid #2b3242;
+      border-radius: 10px;
+      background: #202634;
+      color: #fff;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    button.active { background: #ffd166; color: #111; border-color: #ffd166; }
+    button.danger { background: #e63946; border-color: #e63946; }
+    button.accent { background: #06d6a0; color: #111; border-color: #06d6a0; }
+    label { display: block; font-size: 0.9rem; margin-bottom: 6px; color: #cdd3de; }
+    input[type="range"] { width: 100%; margin-bottom: 10px; accent-color: #ffd166; }
+    #status { font-size: 0.8rem; color: #7f8899; margin-bottom: 12px; }
+  </style>
+</head>
+<body>
+  <h1>Painel VJ — Ecos da Virada</h1>
+  <div id="status">Conectando ao servidor...</div>
+
+  <div class="section">
+    <h2>Atos da Noite</h2>
+    <div class="grid">
+      <button data-act="1" onclick="setAct(1)">1. Constelação</button>
+      <button data-act="2" onclick="setAct(2)">2. Festa / Áudio</button>
+      <button data-act="3" onclick="setAct(3)">3. O Portal</button>
+      <button data-act="4" onclick="setAct(4)">4. Espelho Líquido</button>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>Paleta de Cores (Projeção + LEDs)</h2>
+    <div class="grid">
+      <button data-pal="dourado" onclick="setPalette('dourado')">Dourado Virada</button>
+      <button data-pal="neon" onclick="setPalette('neon')">Neon Festa</button>
+      <button data-pal="aurora" onclick="setPalette('aurora')">Aurora</button>
+      <button data-pal="fogo" onclick="setPalette('fogo')">Fogo</button>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>Contagem & Efeitos</h2>
+    <div class="grid" style="margin-bottom: 10px;">
+      <button class="accent" onclick="startCountdown(10)">Teste Contagem 10s</button>
+      <button class="accent" onclick="startCountdown(120)">Contagem 2 min</button>
+      <button class="danger" onclick="send({ type: 'trigger_burst', color: '#ffd166' })">Explosão 00:00!</button>
+      <button onclick="send({ type: 'clear_drawing' })">Limpar Desenhos</button>
+    </div>
+    <button style="width: 100%;" onclick="send({ type: 'reload_projection' })">Recarregar Projeção (após editar código)</button>
+  </div>
+
+  <div class="section">
+    <h2>Ajustes Finos</h2>
+    <label>Intensidade Visual: <span id="val-int">75%</span></label>
+    <input id="range-int" type="range" min="0.2" max="1.5" step="0.05" value="0.75" oninput="updateIntensity(this.value)" />
+    <label>Ganho do Microfone: <span id="val-gain">1.0x</span></label>
+    <input id="range-gain" type="range" min="0.2" max="3.0" step="0.1" value="1.0" oninput="updateGain(this.value)" />
+  </div>
+
+  <script>
+    let ws;
+    function connect() {
+      const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+      ws = new WebSocket(`${proto}://${location.host}`);
+      ws.onopen = () => document.getElementById('status').textContent = 'Conectado em tempo real';
+      ws.onclose = () => {
+        document.getElementById('status').textContent = 'Reconectando...';
+        setTimeout(connect, 1500);
+      };
+      ws.onmessage = (ev) => {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === 'state') syncUI(msg.state);
+      };
+    }
+
+    function send(obj) {
+      if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
+    }
+
+    function setAct(act) {
+      send({ type: 'set_state', patch: { act } });
+    }
+
+    function setPalette(palette) {
+      send({ type: 'set_state', patch: { palette } });
+    }
+
+    function startCountdown(seconds) {
+      send({ type: 'start_countdown', seconds });
+    }
+
+    function updateIntensity(val) {
+      document.getElementById('val-int').textContent = Math.round(val * 100) + '%';
+      send({ type: 'set_state', patch: { intensity: Number(val) } });
+    }
+
+    function updateGain(val) {
+      document.getElementById('val-gain').textContent = Number(val).toFixed(1) + 'x';
+      send({ type: 'set_state', patch: { audioGain: Number(val) } });
+    }
+
+    function syncUI(state) {
+      document.querySelectorAll('[data-act]').forEach(b => {
+        b.classList.toggle('active', Number(b.dataset.act) === state.act);
+      });
+      document.querySelectorAll('[data-pal]').forEach(b => {
+        b.classList.toggle('active', b.dataset.pal === state.palette);
+      });
+    }
+
+    connect();
+  </script>
+</body>
+</html>

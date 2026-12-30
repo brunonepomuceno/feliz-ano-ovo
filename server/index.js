@@ -1,0 +1,132 @@
+const express = require('express');
+const http = require('http');
+const os = require('os');
+const path = require('path');
+const { WebSocketServer } = require('ws');
+
+const PORT = process.env.PORT || 3000;
+const app = express();
+const server = http.createServer(app);
+const wss = new WebSocketServer({ server });
+
+app.use(express.static(path.join(__dirname, '..', 'public')));
+
+app.get('/vj', (_req, res) => {
+  res.sendFile(path.join(__dirname, '..', 'public', 'vj.html'));
+});
+
+app.get('/arte', (_req, res) => {
+  res.sendFile(path.join(__dirname, '..', 'public', 'arte.html'));
+});
+
+const state = {
+  act: 1, // 1: Constelacao, 2: Festa, 3: Portal (Contagem), 4: Espelho Liquido
+  palette: 'dourado', // dourado | neon | aurora | fogo
+  intensity: 0.75,
+  audioGain: 1.0,
+  countdownEnd: null, // timestamp ms
+  wishes: ['2027', 'Saúde', 'Alegria', 'Luz'],
+  kinectActive: false,
+  kinectSource: 'none' // 'kinect' | 'webcam' | 'none'
+};
+
+function broadcast(payload, excludeWs = null) {
+  const raw = JSON.stringify(payload);
+  for (const client of wss.clients) {
+    if (client !== excludeWs && client.readyState === 1) {
+      client.send(raw);
+    }
+  }
+}
+
+wss.on('connection', (ws) => {
+  ws.send(JSON.stringify({ type: 'state', state }));
+
+  ws.on('message', (data) => {
+    let msg;
+    try {
+      msg = JSON.parse(data.toString());
+    } catch {
+      return;
+    }
+
+    switch (msg.type) {
+      case 'set_state': {
+        Object.assign(state, msg.patch || {});
+        broadcast({ type: 'state', state });
+        break;
+      }
+      case 'start_countdown': {
+        const seconds = Number(msg.seconds) || 60;
+        state.act = 3;
+        state.countdownEnd = Date.now() + seconds * 1000;
+        broadcast({ type: 'state', state });
+        break;
+      }
+      case 'trigger_burst': {
+        broadcast({ type: 'burst', color: msg.color || '#ffd166' });
+        break;
+      }
+      case 'add_wish': {
+        const text = String(msg.text || '').trim().slice(0, 32);
+        if (text) {
+          state.wishes.push(text);
+          if (state.wishes.length > 40) state.wishes.shift();
+          broadcast({ type: 'wish', text, wishes: state.wishes });
+        }
+        break;
+      }
+      case 'draw_stroke': {
+        broadcast({ type: 'draw_stroke', stroke: msg.stroke }, ws);
+        break;
+      }
+      case 'clear_drawing': {
+        broadcast({ type: 'clear_drawing' });
+        break;
+      }
+      case 'reload_projection': {
+        broadcast({ type: 'reload_projection' });
+        break;
+      }
+      case 'kinect_frame': {
+        state.kinectActive = true;
+        state.kinectSource = msg.source || 'kinect';
+        broadcast(msg, ws);
+        break;
+      }
+      case 'audio_energy': {
+        broadcast(msg, ws);
+        break;
+      }
+      default:
+        break;
+    }
+  });
+});
+
+function getLocalIPs() {
+  const nets = os.networkInterfaces();
+  const ips = [];
+  for (const name of Object.keys(nets)) {
+    for (const net of nets[name]) {
+      if (net.family === 'IPv4' && !net.internal) {
+        ips.push(net.address);
+      }
+    }
+  }
+  return ips;
+}
+
+server.listen(PORT, '0.0.0.0', () => {
+  const ips = getLocalIPs();
+  console.log('\n========================================');
+  console.log('  ECOS DA VIRADA — Servidor Ativo');
+  console.log('========================================');
+  console.log(`  Projeção (Mac): http://localhost:${PORT}/`);
+  for (const ip of ips) {
+    console.log(`  Painel VJ:      http://${ip}:${PORT}/vj`);
+    console.log(`  Tablet Amigos:  http://${ip}:${PORT}/arte`);
+    console.log(`  WebSocket:      ws://${ip}:${PORT}`);
+  }
+  console.log('========================================\n');
+});
