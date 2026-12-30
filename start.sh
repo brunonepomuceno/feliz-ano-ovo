@@ -33,7 +33,14 @@ PIDS+=($!)
 
 sleep 1.5
 
-# 2. Ponte LEDs (Arduino UNO) — só sobe se a porta USB existir
+# 2. Ponte Kinect primeiro (para negociar USB sem concorrencia)
+echo "[start.sh] Iniciando ponte Kinect..."
+WS_URL="ws://localhost:3000" "$PYTHON_BIN" kinect/bridge.py &
+PIDS+=($!)
+
+sleep 3.0
+
+# 3. Ponte LEDs (Arduino UNO) — só sobe se a porta USB existir
 if [ -e "$SERIAL_PORT" ]; then
   echo "[start.sh] Arduino detectado em $SERIAL_PORT. Iniciando ponte LED..."
   WS_URL="ws://localhost:3000" SERIAL_PORT="$SERIAL_PORT" "$PYTHON_BIN" arduino/uno_ws_bridge.py &
@@ -41,11 +48,6 @@ if [ -e "$SERIAL_PORT" ]; then
 else
   echo "[start.sh] Aviso: Arduino nao encontrado em $SERIAL_PORT (rodando sem LEDs)."
 fi
-
-# 3. Ponte Kinect
-echo "[start.sh] Iniciando ponte Kinect..."
-WS_URL="ws://localhost:3000" "$PYTHON_BIN" kinect/bridge.py &
-PIDS+=($!)
 
 echo "[start.sh] Todos os servicos iniciados. Pressione Ctrl+C para parar tudo."
 wait

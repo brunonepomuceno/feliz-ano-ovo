@@ -162,7 +162,7 @@ function ensureAudioCtx() {
     }
   }
   if (audioCtx.state === 'suspended') {
-    audioCtx.resume().catch(() => {});
+    audioCtx.resume().catch(() => { });
   }
   return audioCtx;
 }
@@ -347,7 +347,7 @@ function setup() {
 
   syncWishes();
   connectWS();
-  initWebcam();
+  setTimeout(initWebcam, 3500); // Inicia Webcam apos o Kinect estabilizar
 
   const overlay = document.getElementById('start-overlay');
   overlay.addEventListener('click', () => {

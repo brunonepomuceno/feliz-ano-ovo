@@ -171,7 +171,12 @@ async def run_bridge():
                 frame_count = 0
 
                 while True:
-                    want_rgb = remote_state["kinectBlend"] > 0.02 and (frame_count % 2 == 0)
+                    # Aguarda 30 frames de Depth antes de abrir a camera RGB do Kinect
+                    want_rgb = (
+                        remote_state["kinectBlend"] > 0.02
+                        and frame_count > 30
+                        and (frame_count % 2 == 0)
+                    )
                     cutout = remote_state["kinectCutout"]
 
                     depth_payload, rgb_payload = await asyncio.to_thread(
