@@ -219,82 +219,23 @@ function ensureAudioCtx() {
   return audioCtx;
 }
 
-function playHiTechFireworkSound(delaySec = 0, panVal = 0, intensity = 1.0) {
-  const ctx = ensureAudioCtx();
-  if (!ctx) return;
+function playAudioFile(url, delaySec = 0) {
+  setTimeout(() => {
+    try {
+      const a = new Audio(url);
+      a.volume = 1.0;
+      a.play().catch(() => {});
+    } catch {}
+  }, Math.max(0, delaySec * 1000));
+}
 
-  const now = ctx.currentTime + delaySec;
-  const panner = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-  if (panner) {
-    panner.pan.setValueAtTime(constrain(panVal, -0.9, 0.9), now);
-    panner.connect(ctx.destination);
-  }
-  const out = panner || ctx.destination;
-
-  // 1. Sub-bass shockwave boom
-  const subOsc = ctx.createOscillator();
-  const subGain = ctx.createGain();
-  subOsc.type = 'sine';
-  subOsc.frequency.setValueAtTime(105 * intensity, now);
-  subOsc.frequency.exponentialRampToValueAtTime(26, now + 0.75);
-  subGain.gain.setValueAtTime(0.001, now);
-  subGain.gain.linearRampToValueAtTime(0.65 * intensity, now + 0.015);
-  subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
-  subOsc.connect(subGain).connect(out);
-  subOsc.start(now);
-  subOsc.stop(now + 0.9);
-
-  // 2. Hi-tech synth whistle / sweep
-  const sweepOsc = ctx.createOscillator();
-  const sweepGain = ctx.createGain();
-  sweepOsc.type = 'triangle';
-  sweepOsc.frequency.setValueAtTime(260, now);
-  sweepOsc.frequency.exponentialRampToValueAtTime(1800, now + 0.22);
-  sweepGain.gain.setValueAtTime(0.001, now);
-  sweepGain.gain.linearRampToValueAtTime(0.14 * intensity, now + 0.04);
-  sweepGain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
-  sweepOsc.connect(sweepGain).connect(out);
-  sweepOsc.start(now);
-  sweepOsc.stop(now + 0.3);
-
-  // 3. Noise burst + crackle shimmer
-  const bufLen = floor(ctx.sampleRate * 1.1);
-  const noiseBuf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
-  const data = noiseBuf.getChannelData(0);
-  for (let i = 0; i < bufLen; i++) {
-    const env = Math.pow(1 - i / bufLen, 2.2);
-    const crackle = random() < 0.04 ? 1.0 : 0.35;
-    data[i] = (Math.random() * 2 - 1) * env * crackle;
-  }
-  const noiseSrc = ctx.createBufferSource();
-  noiseSrc.buffer = noiseBuf;
-  const filter = ctx.createBiquadFilter();
-  filter.type = 'bandpass';
-  filter.frequency.setValueAtTime(2400, now);
-  filter.frequency.exponentialRampToValueAtTime(650, now + 0.9);
-  filter.Q.value = 1.2;
-  const noiseGain = ctx.createGain();
-  noiseGain.gain.setValueAtTime(0.45 * intensity, now);
-  noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 1.05);
-  noiseSrc.connect(filter).connect(noiseGain).connect(out);
-  noiseSrc.start(now);
-
-  // 4. Acorde cristalino emocional no boom principal
-  if (intensity >= 0.95) {
-    const chord = [523.25, 659.25, 783.99, 987.77, 1174.66];
-    for (const freq of chord) {
-      const cOsc = ctx.createOscillator();
-      const cGain = ctx.createGain();
-      cOsc.type = 'sine';
-      cOsc.frequency.setValueAtTime(freq, now + 0.05);
-      cGain.gain.setValueAtTime(0.001, now + 0.05);
-      cGain.gain.linearRampToValueAtTime(0.055, now + 0.25);
-      cGain.gain.exponentialRampToValueAtTime(0.0008, now + 2.4);
-      cOsc.connect(cGain).connect(ctx.destination);
-      cOsc.start(now + 0.05);
-      cOsc.stop(now + 2.5);
-    }
-  }
+function playBurstSoundSequence() {
+  ensureAudioCtx();
+  playAudioFile('/audio/peido1.mp3', 0);
+  playAudioFile('/audio/explode-janones.mp3', 0.45);
+  playAudioFile('/audio/peido2.mp3', 1.15);
+  playAudioFile('/audio/explode-janones.mp3', 1.8);
+  playAudioFile('/audio/peido3.mp3', 2.4);
 }
 
 function initWebcam() {
@@ -525,7 +466,7 @@ function spawnFireworkDetonation(cx, cy, hexColor, count = 140, power = 1.0) {
 function triggerBurst(hexColor) {
   const cols = getPaletteColors();
   spawnFireworkDetonation(width * 0.5, height * 0.44, hexColor || cols[0], 220, 1.35);
-  playHiTechFireworkSound(0, 0, 1.0);
+  playBurstSoundSequence();
 
   const salvos = [
     { delay: 220, nx: 0.25, ny: 0.34, pan: -0.6, pwr: 0.85 },
@@ -1205,7 +1146,6 @@ function updateBurstParticles() {
     if (nowMs >= rk.triggerAt) {
       if (!rk.launched) {
         rk.launched = true;
-        playHiTechFireworkSound(0, rk.pan, rk.pwr);
       }
       const prevY = rk.y;
       rk.y = lerp(rk.y, rk.targetY, 0.22);
