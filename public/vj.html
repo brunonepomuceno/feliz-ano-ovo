@@ -73,12 +73,37 @@
       <button id="btn-cutout" class="active" style="padding:8px 14px;" onclick="toggleCutout()">Ativo</button>
     </div>
 
-    <label style="margin-top:8px;">Modo de Mesclagem:</label>
+    <label style="margin-top:8px;">Modo de Mesclagem (Photoshop):</label>
     <select id="select-blend" onchange="updateBlendMode(this.value)">
-      <option value="screen">Screen (Brilho Suave)</option>
-      <option value="add">Add (Luz / Neon)</option>
-      <option value="normal">Normal (Sobrepor)</option>
-      <option value="difference">Difference (Psicodélico)</option>
+      <optgroup label="Normal">
+        <option value="source-over">Normal</option>
+      </optgroup>
+      <optgroup label="Escurecer">
+        <option value="darken">Escurecer</option>
+        <option value="multiply">Multiplicação</option>
+        <option value="color-burn">Superexposição de Cores</option>
+      </optgroup>
+      <optgroup label="Clarear">
+        <option value="lighten">Clarear</option>
+        <option value="screen" selected>Divisão (Screen)</option>
+        <option value="color-dodge">Subexposição de Cores</option>
+        <option value="lighter">Subexposição Linear (Adicionar)</option>
+      </optgroup>
+      <optgroup label="Contraste">
+        <option value="overlay">Sobrepor</option>
+        <option value="soft-light">Luz Indireta</option>
+        <option value="hard-light">Luz Direta</option>
+      </optgroup>
+      <optgroup label="Comparação">
+        <option value="difference">Diferença</option>
+        <option value="exclusion">Exclusão</option>
+      </optgroup>
+      <optgroup label="Componente (Cor / Luz)">
+        <option value="hue">Matiz</option>
+        <option value="saturation">Saturação</option>
+        <option value="color">Cor</option>
+        <option value="luminosity">Luminosidade</option>
+      </optgroup>
     </select>
   </div>
 

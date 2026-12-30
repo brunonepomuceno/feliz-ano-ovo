@@ -493,12 +493,18 @@ function triggerBurst(hexColor) {
   }
 }
 
-function resolveBlendMode() {
+function resolveCompositeOperation() {
   const m = appState.videoBlendMode;
-  if (m === 'add') return ADD;
-  if (m === 'difference') return DIFFERENCE;
-  if (m === 'normal') return BLEND;
-  return SCREEN;
+  if (m === 'normal') return 'source-over';
+  if (m === 'add') return 'lighter';
+  const valid = new Set([
+    'source-over', 'darken', 'multiply', 'color-burn',
+    'lighten', 'screen', 'color-dodge', 'lighter',
+    'overlay', 'soft-light', 'hard-light',
+    'difference', 'exclusion',
+    'hue', 'saturation', 'color', 'luminosity'
+  ]);
+  return valid.has(m) ? m : 'screen';
 }
 
 function drawRealVideoLayers() {
@@ -507,7 +513,8 @@ function drawRealVideoLayers() {
   if (!hasWebcam && !hasKinect) return;
 
   push();
-  blendMode(resolveBlendMode());
+  const prevOp = drawingContext.globalCompositeOperation;
+  drawingContext.globalCompositeOperation = resolveCompositeOperation();
 
   if (hasWebcam) {
     push();
@@ -524,6 +531,7 @@ function drawRealVideoLayers() {
   }
 
   noTint();
+  drawingContext.globalCompositeOperation = prevOp;
   pop();
 }
 
