@@ -31,6 +31,7 @@ const state = {
   kinectTilt: 0, // angulo atual do motor (-25 a +25)
   videoBlendMode: 'screen', // 'screen' | 'add' | 'normal' | 'difference' ...
   postEffect: 'nenhum', // nenhum | psicodelico | acido | derretido | keyzado | delirios | surrealismo
+  faceEffect: 'nenhum', // nenhum | olho_gigante | boca_monstro | cabeca_balao | espelho_alien | mascara_cyber | glitch_facial
   countdownEnd: null, // timestamp ms
   wishes: ['2027', 'Saúde', 'Alegria', 'Luz'],
   kinectActive: false,

@@ -126,6 +126,17 @@
       <button data-fx="delirios" onclick="setPostEffect('delirios')">Delírios</button>
       <button data-fx="surrealismo" onclick="setPostEffect('surrealismo')">Surrealismo</button>
     </div>
+
+    <label style="margin-top:12px;">Efeitos Faciais (Rosto / Câmera):</label>
+    <div class="grid" style="margin-top:6px;">
+      <button data-face="nenhum" class="active" onclick="setFaceEffect('nenhum')">Desligado</button>
+      <button data-face="olho_gigante" onclick="setFaceEffect('olho_gigante')">Olhos Gigantes (Mesh)</button>
+      <button data-face="boca_monstro" onclick="setFaceEffect('boca_monstro')">Boca Monstro (Mesh)</button>
+      <button data-face="espelho_alien" onclick="setFaceEffect('espelho_alien')">Alien (Mesh)</button>
+      <button data-face="face_swap" onclick="setFaceEffect('face_swap')">Troca de Rosto (2+)</button>
+      <button data-face="low_poly" onclick="setFaceEffect('low_poly')">Low-Poly / Cristal</button>
+      <button data-face="mascara_cyber" onclick="setFaceEffect('mascara_cyber')">Máscara AR Cyber</button>
+    </div>
   </div>
 
   <div class="section">
@@ -225,6 +236,10 @@
       send({ type: 'set_state', patch: { postEffect: fx } });
     }
 
+    function setFaceEffect(face) {
+      send({ type: 'set_state', patch: { faceEffect: face } });
+    }
+
     function updateIntensity(val) {
       document.getElementById('val-int').textContent = Math.round(val * 100) + '%';
       send({ type: 'set_state', patch: { intensity: Number(val) } });
@@ -244,6 +259,9 @@
       });
       document.querySelectorAll('[data-fx]').forEach(b => {
         b.classList.toggle('active', b.dataset.fx === (state.postEffect || 'nenhum'));
+      });
+      document.querySelectorAll('[data-face]').forEach(b => {
+        b.classList.toggle('active', b.dataset.face === (state.faceEffect || 'nenhum'));
       });
       if (typeof state.kinectCutout === 'boolean') {
         currentCutout = state.kinectCutout;

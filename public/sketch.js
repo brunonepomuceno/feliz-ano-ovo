@@ -19,6 +19,7 @@ let appState = {
   kinectCutout: true,
   videoBlendMode: 'screen',
   postEffect: 'nenhum',
+  faceEffect: 'nenhum',
   countdownEnd: null,
   wishes: ['2027', 'Saúde', 'Alegria', 'Luz']
 };
@@ -78,6 +79,14 @@ let activePostEffect = 'nenhum';
 let postEffectFade = 1.0;
 let smoothPaletteCols = null;
 let fxEchoLayer = null;
+
+// Deteccao & Distorcao Facial (MediaPipe FaceMesh)
+let faceMesh = null;
+let faceMeshInit = false;
+let faceBusy = false;
+let detectedFaces = [];
+let faceSourceIsKinect = false;
+let lastFaceDetectMs = 0;
 
 function connectWS() {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
@@ -177,8 +186,9 @@ function updateHUD(custom) {
   ];
   const rgbTag = millis() - lastKinectVideoTime < 2500 ? ' + Kinect RGB' : '';
   const fxTag = activePostEffect && activePostEffect !== 'nenhum' ? ` · FX: ${activePostEffect}` : '';
+  const faceTag = appState.faceEffect && appState.faceEffect !== 'nenhum' ? ` · Rosto: ${appState.faceEffect} (${detectedFaces.length})` : '';
   const sensor = millis() - lastKinectTime < 1500 ? 'Kinect' : (webcamReady ? 'Webcam' : 'Sem sensor');
-  el.textContent = `${acts[appState.act] || ''} · Paleta: ${appState.palette} · Sensor: ${sensor}${rgbTag}${fxTag}`;
+  el.textContent = `${acts[appState.act] || ''} · Paleta: ${appState.palette} · Sensor: ${sensor}${rgbTag}${fxTag}${faceTag}`;
 }
 
 async function initAudio() {
@@ -592,6 +602,199 @@ function drawRealVideoLayers() {
   }
 }
 
+function ensureFaceMesh() {
+  if (faceMeshInit || typeof FaceMesh === 'undefined') return;
+  faceMeshInit = true;
+  try {
+    faceMesh = new FaceMesh({
+      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`
+    });
+    faceMesh.setOptions({
+      maxNumFaces: 3,
+      refineLandmarks: false,
+      minDetectionConfidence: 0.5,
+      minTrackingConfidence: 0.5
+    });
+    faceMesh.onResults((results) => {
+      detectedFaces = results.multiFaceLandmarks || [];
+      faceBusy = false;
+    });
+  } catch (err) {
+    console.warn('FaceMesh indisponível:', err);
+  }
+}
+
+function getActiveFaceSource() {
+  const kinectOnline = kinectImg && (millis() - lastKinectVideoTime < 2500) && appState.kinectBlend > appState.webcamBlend;
+  if (kinectOnline && kinectImg.canvas) {
+    faceSourceIsKinect = true;
+    return kinectImg.canvas;
+  }
+  if (webcamReady && webcamCapture && webcamCapture.elt) {
+    faceSourceIsKinect = false;
+    return webcamCapture.elt;
+  }
+  return null;
+}
+
+function updateAndDrawFaceEffects() {
+  const mode = appState.faceEffect || 'nenhum';
+  if (mode === 'nenhum') {
+    detectedFaces = [];
+    return;
+  }
+
+  ensureFaceMesh();
+  const srcEl = getActiveFaceSource();
+  if (!srcEl) return;
+
+  if (faceMesh && !faceBusy && millis() - lastFaceDetectMs > 45) {
+    faceBusy = true;
+    lastFaceDetectMs = millis();
+    faceMesh.send({ image: srcEl }).catch(() => { faceBusy = false; });
+  }
+
+  if (!detectedFaces || detectedFaces.length === 0) return;
+
+  const cols = getPaletteColors();
+  if (typeof renderFaceMeshEffect === 'function') {
+    renderFaceMeshEffect(detectedFaces, mode, srcEl, cols, bassLevel);
+  }
+}
+
+function lmScreen(lm, idx) {
+  const p = lm[idx];
+  const sx = faceSourceIsKinect ? p.x * width : (1 - p.x) * width;
+  const sy = p.y * height;
+  return { x: sx, y: sy, nx: p.x, ny: p.y };
+}
+
+function drawMagnifiedPatch(srcEl, srcW, srcH, lm, centerIdx, radiusScreen, scaleFactor, stretchX = 1, stretchY = 1) {
+  const p = lm[centerIdx];
+  const dstX = (faceSourceIsKinect ? p.x : (1 - p.x)) * width;
+  const dstY = p.y * height;
+
+  const srcX = p.x * srcW;
+  const srcY = p.y * srcH;
+  const radSrcX = (radiusScreen / width) * srcW / scaleFactor;
+  const radSrcY = (radiusScreen / height) * srcH / scaleFactor;
+
+  const ctx = drawingContext;
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(dstX, dstY, radiusScreen * stretchX, radiusScreen * stretchY, 0, 0, TWO_PI);
+  ctx.clip();
+
+  if (!faceSourceIsKinect) {
+    ctx.translate(dstX, dstY);
+    ctx.scale(-1, 1);
+    ctx.drawImage(
+      srcEl,
+      srcX - radSrcX, srcY - radSrcY, radSrcX * 2, radSrcY * 2,
+      -radiusScreen * stretchX, -radiusScreen * stretchY,
+      radiusScreen * 2 * stretchX, radiusScreen * 2 * stretchY
+    );
+  } else {
+    ctx.drawImage(
+      srcEl,
+      srcX - radSrcX, srcY - radSrcY, radSrcX * 2, radSrcY * 2,
+      dstX - radiusScreen * stretchX, dstY - radiusScreen * stretchY,
+      radiusScreen * 2 * stretchX, radiusScreen * 2 * stretchY
+    );
+  }
+  ctx.restore();
+}
+
+function drawSingleFaceEffect(lm, mode, srcEl, cols) {
+  const srcW = srcEl.videoWidth || srcEl.width || CAM_W;
+  const srcH = srcEl.videoHeight || srcEl.height || CAM_H;
+
+  const leftEye = lmScreen(lm, 33);
+  const rightEye = lmScreen(lm, 263);
+  const eyeDist = max(24, dist(leftEye.x, leftEye.y, rightEye.x, rightEye.y));
+
+  if (mode === 'olho_gigante') {
+    const rad = eyeDist * (0.48 + bassLevel * 0.25);
+    drawMagnifiedPatch(srcEl, srcW, srcH, lm, 159, rad, 2.2 + bassLevel * 0.6);
+    drawMagnifiedPatch(srcEl, srcW, srcH, lm, 386, rad, 2.2 + bassLevel * 0.6);
+  } else if (mode === 'boca_monstro') {
+    const upperLip = lmScreen(lm, 13);
+    const lowerLip = lmScreen(lm, 14);
+    const mouthOpen = dist(upperLip.x, upperLip.y, lowerLip.x, lowerLip.y);
+    const rad = eyeDist * 0.68 + mouthOpen * 0.9 + bassLevel * 20;
+    drawMagnifiedPatch(srcEl, srcW, srcH, lm, 13, rad, 2.3, 1.35, 1.15);
+  } else if (mode === 'cabeca_balao') {
+    const rad = eyeDist * (1.55 + bassLevel * 0.35);
+    drawMagnifiedPatch(srcEl, srcW, srcH, lm, 4, rad, 1.65, 1.05, 1.12);
+  } else if (mode === 'espelho_alien') {
+    // Olhos esticados para cima + boca pequena pinçada
+    const eyeRad = eyeDist * 0.44;
+    drawMagnifiedPatch(srcEl, srcW, srcH, lm, 159, eyeRad, 2.0, 0.85, 1.65);
+    drawMagnifiedPatch(srcEl, srcW, srcH, lm, 386, eyeRad, 2.0, 0.85, 1.65);
+    drawMagnifiedPatch(srcEl, srcW, srcH, lm, 13, eyeDist * 0.35, 0.65, 0.7, 0.85);
+  } else if (mode === 'mascara_cyber') {
+    const c1 = color(cols[1] || '#00f5d4');
+    const c2 = color(cols[2] || '#f15bb5');
+    // Contorno do rosto (oval MediaPipe)
+    const ovalIdx = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109];
+    noFill();
+    stroke(red(c1), green(c1), blue(c1), 210);
+    strokeWeight(2);
+    beginShape();
+    for (const idx of ovalIdx) {
+      const pt = lmScreen(lm, idx);
+      vertex(pt.x, pt.y);
+    }
+    endShape(CLOSE);
+
+    // Miras ciberneticas nos olhos + linha de conexao
+    const lCenter = lmScreen(lm, 159);
+    const rCenter = lmScreen(lm, 386);
+    stroke(red(c2), green(c2), blue(c2), 230);
+    strokeWeight(1.5 + bassLevel * 2);
+    circle(lCenter.x, lCenter.y, eyeDist * (0.45 + bassLevel * 0.25));
+    circle(rCenter.x, rCenter.y, eyeDist * (0.45 + bassLevel * 0.25));
+    line(lCenter.x, lCenter.y, rCenter.x, rCenter.y);
+
+    // Pontos de malha facial
+    noStroke();
+    fill(242, 242, 242, 180);
+    for (let i = 0; i < lm.length; i += 6) {
+      const pt = lmScreen(lm, i);
+      rect(pt.x - 1, pt.y - 1, 2, 2);
+    }
+  } else if (mode === 'glitch_facial') {
+    const nose = lmScreen(lm, 4);
+    const boxW = eyeDist * 2.2;
+    const boxH = eyeDist * 2.6;
+    const strips = 10;
+    const stripH = boxH / strips;
+    const ctx = drawingContext;
+
+    for (let i = 0; i < strips; i++) {
+      const syScreen = nose.y - boxH / 2 + i * stripH;
+      const sxScreen = nose.x - boxW / 2;
+      const offset = random(-1, 1) * (12 + bassLevel * 38);
+      const srcY = (syScreen / height) * srcH;
+      const srcX = faceSourceIsKinect
+        ? (sxScreen / width) * srcW
+        : ((width - sxScreen - boxW) / width) * srcW;
+      const sW = (boxW / width) * srcW;
+      const sH = (stripH / height) * srcH;
+
+      ctx.save();
+      if (!faceSourceIsKinect) {
+        ctx.translate(sxScreen + offset + boxW, syScreen);
+        ctx.scale(-1, 1);
+        ctx.drawImage(srcEl, srcX, srcY, sW, sH, 0, 0, boxW, stripH);
+      } else {
+        ctx.drawImage(srcEl, srcX, srcY, sW, sH, sxScreen + offset, syScreen, boxW, stripH);
+      }
+      ctx.restore();
+    }
+  }
+}
+
 function applySinglePostEffect(fx, amt) {
   if (!fx || fx === 'nenhum' || amt <= 0.01) return;
   const ctx = drawingContext;
@@ -713,6 +916,7 @@ function draw() {
 
   // Mescla imagem real da Webcam e/ou Kinect com os efeitos visuais
   drawRealVideoLayers();
+  updateAndDrawFaceEffects();
 
   // Camada de desenho dos amigos
   if (frameCount % 3 === 0) {
