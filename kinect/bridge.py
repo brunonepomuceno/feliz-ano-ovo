@@ -11,6 +11,7 @@ import base64
 import ctypes
 import json
 import os
+import time
 import websockets
 
 WS_URL = os.environ.get("WS_URL", "ws://localhost:3000")
@@ -54,6 +55,8 @@ def load_freenect():
                 ctypes.c_int,
             ]
             lib.freenect_sync_get_video.restype = ctypes.c_int
+            lib.freenect_sync_set_tilt_degs.argtypes = [ctypes.c_int, ctypes.c_int]
+            lib.freenect_sync_set_tilt_degs.restype = ctypes.c_int
             lib.freenect_sync_stop.argtypes = []
             lib.freenect_sync_stop.restype = None
             return lib
@@ -112,12 +115,11 @@ def read_kinect(lib, want_rgb=False, cutout=True):
         v_ts = ctypes.c_uint32()
         # fmt=0 => FREENECT_VIDEO_RGB (640x480x3)
         v_ret = lib.freenect_sync_get_video(ctypes.byref(video_ptr), ctypes.byref(v_ts), 0, 0)
-        if v_ret != 0 or not video_ptr.value:
-            return depth_payload, {"_rgb_err": v_ret}
+        rgba = bytearray(RGB_W * RGB_H * 4)
+        out_idx = 0
+
         if v_ret == 0 and video_ptr.value:
             rgb_buf = (ctypes.c_uint8 * (RAW_W * RAW_H * 3)).from_address(video_ptr.value)
-            rgba = bytearray(RGB_W * RGB_H * 4)
-            out_idx = 0
             for gy in range(RGB_H):
                 ry = gy * RGB_STEP_Y + RGB_STEP_Y // 2
                 row_px = ry * RAW_W
@@ -133,13 +135,36 @@ def read_kinect(lib, want_rgb=False, cutout=True):
                     else:
                         rgba[out_idx + 3] = 255
                     out_idx += 4
+            cam_mode = "rgb"
+        else:
+            # Fallback: se o stream RGB (Stream 70) falhar no USB-C do Mac, gera imagem da camera Depth
+            for gy in range(RGB_H):
+                ry = gy * RGB_STEP_Y + RGB_STEP_Y // 2
+                row_px = ry * RAW_W
+                for gx in range(RGB_W):
+                    rx = (RGB_W - 1 - gx) * RGB_STEP_X + RGB_STEP_X // 2
+                    d = depth_buf[row_px + rx]
+                    if MIN_DEPTH <= d <= MAX_DEPTH:
+                        v = int(255 * (1.0 - (d - MIN_DEPTH) / (MAX_DEPTH - MIN_DEPTH)))
+                        rgba[out_idx] = v
+                        rgba[out_idx + 1] = min(255, int(v * 1.15))
+                        rgba[out_idx + 2] = 255
+                        rgba[out_idx + 3] = 255
+                    else:
+                        rgba[out_idx] = 0
+                        rgba[out_idx + 1] = 0
+                        rgba[out_idx + 2] = 0
+                        rgba[out_idx + 3] = 0 if cutout else 255
+                    out_idx += 4
+            cam_mode = "depth_cam"
 
-            rgb_payload = {
-                "type": "kinect_video",
-                "w": RGB_W,
-                "h": RGB_H,
-                "rgba": base64.b64encode(bytes(rgba)).decode("ascii"),
-            }
+        rgb_payload = {
+            "type": "kinect_video",
+            "mode": cam_mode,
+            "w": RGB_W,
+            "h": RGB_H,
+            "rgba": base64.b64encode(bytes(rgba)).decode("ascii"),
+        }
 
     return depth_payload, rgb_payload
 
@@ -148,16 +173,21 @@ async def run_bridge():
     lib = load_freenect()
     print(f"[Kinect] Biblioteca carregada. Conectando em {WS_URL}...")
 
-    remote_state = {"kinectBlend": 0.0, "kinectCutout": True}
+    remote_state = {"kinectBlend": 0.0, "kinectCutout": True, "kinectAutoTilt": True}
+    tilt_state = {"angle": 0, "last_move": 0.0, "reset_requested": False}
 
     async def listen_state(ws):
         async for raw in ws:
             try:
                 msg = json.loads(raw)
-                if msg.get("type") == "state":
+                t = msg.get("type")
+                if t == "state":
                     st = msg.get("state", {})
                     remote_state["kinectBlend"] = float(st.get("kinectBlend", 0.0))
                     remote_state["kinectCutout"] = bool(st.get("kinectCutout", True))
+                    remote_state["kinectAutoTilt"] = bool(st.get("kinectAutoTilt", True))
+                elif t == "kinect_reset_tilt":
+                    tilt_state["reset_requested"] = True
             except Exception:
                 pass
 
@@ -201,11 +231,31 @@ async def run_bridge():
 
                     await ws.send(json.dumps(depth_payload))
                     if rgb_payload is not None:
-                        if "_rgb_err" in rgb_payload:
-                            if frame_count % 24 == 0:
-                                print(f"[Kinect] Aviso: falha ao capturar camera RGB (ret={rgb_payload['_rgb_err']})")
-                        else:
-                            await ws.send(json.dumps(rgb_payload))
+                        await ws.send(json.dumps(rgb_payload))
+
+                    # Controle suave do motor vertical (tilt) para seguir a pessoa
+                    now_t = time.monotonic()
+                    if tilt_state["reset_requested"]:
+                        tilt_state["reset_requested"] = False
+                        tilt_state["angle"] = 0
+                        tilt_state["last_move"] = now_t
+                        await asyncio.to_thread(lib.freenect_sync_set_tilt_degs, 0, 0)
+                        print("[Kinect] Motor centralizado (0°)")
+                    elif (
+                        remote_state["kinectAutoTilt"]
+                        and depth_payload["active"] > 10
+                        and (now_t - tilt_state["last_move"] >= 0.65)
+                    ):
+                        err_y = 0.5 - depth_payload["center"]["y"]
+                        if abs(err_y) > 0.12:
+                            delta = max(-5, min(5, int(round(err_y * 22))))
+                            new_angle = max(-25, min(25, tilt_state["angle"] + delta))
+                            if new_angle != tilt_state["angle"]:
+                                tilt_state["angle"] = new_angle
+                                tilt_state["last_move"] = now_t
+                                await asyncio.to_thread(lib.freenect_sync_set_tilt_degs, new_angle, 0)
+                                print(f"[Kinect] Motor tilt -> {new_angle}°")
+
                     await asyncio.sleep(1 / 24)
         except Exception as exc:
             print(f"[Kinect] Erro/Desconexao ({exc}). Tentando novamente em 2s...")

@@ -27,6 +27,7 @@ const state = {
   webcamBlend: 0, // 0..1 opacidade da imagem real da webcam
   kinectBlend: 0, // 0..1 opacidade da imagem real do kinect
   kinectCutout: true, // recorta o fundo usando profundidade do kinect
+  kinectAutoTilt: true, // motor do kinect acompanha verticalmente a pessoa
   videoBlendMode: 'screen', // 'screen' | 'add' | 'normal' | 'difference'
   countdownEnd: null, // timestamp ms
   wishes: ['2027', 'Saúde', 'Alegria', 'Luz'],
@@ -100,6 +101,10 @@ wss.on('connection', (ws) => {
       }
       case 'kinect_video': {
         broadcast(msg, ws);
+        break;
+      }
+      case 'kinect_reset_tilt': {
+        broadcast({ type: 'kinect_reset_tilt' }, ws);
         break;
       }
       case 'audio_energy': {

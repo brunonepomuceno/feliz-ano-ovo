@@ -73,6 +73,14 @@
       <button id="btn-cutout" class="active" style="padding:8px 14px;" onclick="toggleCutout()">Ativo</button>
     </div>
 
+    <div class="row">
+      <label style="margin:0;">Motor Kinect Auto-Seguir (Vertical)</label>
+      <div style="display:flex; gap:8px;">
+        <button id="btn-tilt" class="active" style="padding:8px 14px;" onclick="toggleAutoTilt()">Ativo</button>
+        <button style="padding:8px 12px;" onclick="send({ type: 'kinect_reset_tilt' })">0°</button>
+      </div>
+    </div>
+
     <label style="margin-top:8px;">Modo de Mesclagem (Photoshop):</label>
     <select id="select-blend" onchange="updateBlendMode(this.value)">
       <optgroup label="Normal">
@@ -139,6 +147,7 @@
   <script>
     let ws;
     let currentCutout = true;
+    let currentAutoTilt = true;
 
     function connect() {
       const proto = location.protocol === 'https:' ? 'wss' : 'ws';
@@ -177,6 +186,11 @@
       send({ type: 'set_state', patch: { kinectCutout: currentCutout } });
     }
 
+    function toggleAutoTilt() {
+      currentAutoTilt = !currentAutoTilt;
+      send({ type: 'set_state', patch: { kinectAutoTilt: currentAutoTilt } });
+    }
+
     function updateBlendMode(mode) {
       send({ type: 'set_state', patch: { videoBlendMode: mode } });
     }
@@ -203,6 +217,12 @@
         const btn = document.getElementById('btn-cutout');
         btn.classList.toggle('active', currentCutout);
         btn.textContent = currentCutout ? 'Ativo' : 'Desligado';
+      }
+      if (typeof state.kinectAutoTilt === 'boolean') {
+        currentAutoTilt = state.kinectAutoTilt;
+        const btnTilt = document.getElementById('btn-tilt');
+        btnTilt.classList.toggle('active', currentAutoTilt);
+        btnTilt.textContent = currentAutoTilt ? 'Ativo' : 'Desligado';
       }
       if (state.videoBlendMode) {
         document.getElementById('select-blend').value = state.videoBlendMode;
