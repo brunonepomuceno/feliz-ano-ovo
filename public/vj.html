@@ -115,6 +115,17 @@
         <option value="luminosity">Luminosidade</option>
       </optgroup>
     </select>
+
+    <label style="margin-top:12px;">Efeitos Visuais (Pós-Processamento):</label>
+    <div class="grid" style="margin-top:6px;">
+      <button data-fx="nenhum" class="active" onclick="setPostEffect('nenhum')">Limpo (Sem Efeito)</button>
+      <button data-fx="psicodelico" onclick="setPostEffect('psicodelico')">Psicodélico</button>
+      <button data-fx="acido" onclick="setPostEffect('acido')">Ácido</button>
+      <button data-fx="derretido" onclick="setPostEffect('derretido')">Derretido</button>
+      <button data-fx="keyzado" onclick="setPostEffect('keyzado')">Keyzado</button>
+      <button data-fx="delirios" onclick="setPostEffect('delirios')">Delírios</button>
+      <button data-fx="surrealismo" onclick="setPostEffect('surrealismo')">Surrealismo</button>
+    </div>
   </div>
 
   <div class="section">
@@ -210,6 +221,10 @@
       send({ type: 'set_state', patch: { videoBlendMode: mode } });
     }
 
+    function setPostEffect(fx) {
+      send({ type: 'set_state', patch: { postEffect: fx } });
+    }
+
     function updateIntensity(val) {
       document.getElementById('val-int').textContent = Math.round(val * 100) + '%';
       send({ type: 'set_state', patch: { intensity: Number(val) } });
@@ -226,6 +241,9 @@
       });
       document.querySelectorAll('[data-pal]').forEach(b => {
         b.classList.toggle('active', b.dataset.pal === state.palette);
+      });
+      document.querySelectorAll('[data-fx]').forEach(b => {
+        b.classList.toggle('active', b.dataset.fx === (state.postEffect || 'nenhum'));
       });
       if (typeof state.kinectCutout === 'boolean') {
         currentCutout = state.kinectCutout;

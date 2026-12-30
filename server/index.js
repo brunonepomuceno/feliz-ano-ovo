@@ -29,7 +29,8 @@ const state = {
   kinectCutout: true, // recorta o fundo usando profundidade do kinect
   kinectAutoTilt: true, // motor do kinect acompanha verticalmente a pessoa
   kinectTilt: 0, // angulo atual do motor (-25 a +25)
-  videoBlendMode: 'screen', // 'screen' | 'add' | 'normal' | 'difference'
+  videoBlendMode: 'screen', // 'screen' | 'add' | 'normal' | 'difference' ...
+  postEffect: 'nenhum', // nenhum | psicodelico | acido | derretido | keyzado | delirios | surrealismo
   countdownEnd: null, // timestamp ms
   wishes: ['2027', 'Saúde', 'Alegria', 'Luz'],
   kinectActive: false,

@@ -18,6 +18,7 @@ let appState = {
   kinectBlend: 0,
   kinectCutout: true,
   videoBlendMode: 'screen',
+  postEffect: 'nenhum',
   countdownEnd: null,
   wishes: ['2027', 'Saúde', 'Alegria', 'Luz']
 };
@@ -72,7 +73,11 @@ let actFade = 1.0;
 let prevBlendOp = 'screen';
 let activeBlendOp = 'screen';
 let blendFade = 1.0;
+let prevPostEffect = 'nenhum';
+let activePostEffect = 'nenhum';
+let postEffectFade = 1.0;
 let smoothPaletteCols = null;
+let fxEchoLayer = null;
 
 function connectWS() {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
@@ -102,6 +107,12 @@ function connectWS() {
         prevBlendOp = activeBlendOp;
         activeBlendOp = newBlend;
         blendFade = 0.0;
+      }
+      const newFx = appState.postEffect || 'nenhum';
+      if (newFx !== activePostEffect) {
+        prevPostEffect = activePostEffect;
+        activePostEffect = newFx;
+        postEffectFade = 0.0;
       }
       if (appState.countdownEnd && appState.countdownEnd !== prevEnd) {
         midnightTriggered = false;
@@ -165,8 +176,9 @@ function updateHUD(custom) {
     'Ato 6: Matriz Glitch'
   ];
   const rgbTag = millis() - lastKinectVideoTime < 2500 ? ' + Kinect RGB' : '';
+  const fxTag = activePostEffect && activePostEffect !== 'nenhum' ? ` · FX: ${activePostEffect}` : '';
   const sensor = millis() - lastKinectTime < 1500 ? 'Kinect' : (webcamReady ? 'Webcam' : 'Sem sensor');
-  el.textContent = `${acts[appState.act] || ''} · Paleta: ${appState.palette} · Sensor: ${sensor}${rgbTag}`;
+  el.textContent = `${acts[appState.act] || ''} · Paleta: ${appState.palette} · Sensor: ${sensor}${rgbTag}${fxTag}`;
 }
 
 async function initAudio() {
@@ -580,6 +592,80 @@ function drawRealVideoLayers() {
   }
 }
 
+function applySinglePostEffect(fx, amt) {
+  if (!fx || fx === 'nenhum' || amt <= 0.01) return;
+  const ctx = drawingContext;
+  const t = frameCount * 0.04;
+
+  if (fx === 'psicodelico') {
+    const hue = (frameCount * 5) % 360;
+    const sat = 100 + 220 * amt;
+    const con = 100 + 60 * amt;
+    ctx.save();
+    ctx.globalAlpha = amt;
+    ctx.filter = `hue-rotate(${hue}deg) saturate(${sat}%) contrast(${con}%)`;
+    ctx.drawImage(canvas, 0, 0, width, height);
+    ctx.restore();
+  } else if (fx === 'acido') {
+    const hue = (sin(t * 1.6) * 140 + 180) % 360;
+    const inv = (bassLevel > 0.55 ? 85 : 25) * amt;
+    ctx.save();
+    ctx.globalAlpha = amt;
+    ctx.filter = `contrast(${100 + 180 * amt}%) saturate(${100 + 280 * amt}%) hue-rotate(${hue}deg) invert(${inv}%)`;
+    ctx.drawImage(canvas, 0, 0, width, height);
+    ctx.restore();
+  } else if (fx === 'derretido') {
+    const strips = 28;
+    const stripW = ceil(width / strips);
+    for (let i = 0; i < strips; i++) {
+      const sx = i * stripW;
+      const drop = (sin(t + i * 0.42) * 0.5 + 0.5) * (42 + bassLevel * 45) * amt;
+      ctx.drawImage(canvas, sx, 0, stripW, height, sx, drop, stripW, height);
+    }
+  } else if (fx === 'keyzado') {
+    // Alto contraste + recorte luminoso neon (estilo chroma/luma key pop)
+    ctx.save();
+    ctx.globalAlpha = amt;
+    ctx.filter = `contrast(${100 + 320 * amt}%) brightness(${100 + 25 * amt}%) saturate(${100 + 200 * amt}%)`;
+    ctx.drawImage(canvas, 0, 0, width, height);
+    ctx.restore();
+  } else if (fx === 'delirios') {
+    if (!fxEchoLayer || fxEchoLayer.width !== width || fxEchoLayer.height !== height) {
+      fxEchoLayer = createGraphics(width, height);
+    }
+    fxEchoLayer.clear();
+    fxEchoLayer.image(get(), 0, 0, width, height);
+    push();
+    blendMode(SCREEN);
+    tint(255, 135 * amt);
+    const zoom = (1.03 + sin(t) * 0.02 + bassLevel * 0.04);
+    translate(width / 2, height / 2);
+    rotate(sin(t * 0.5) * 0.03 * amt);
+    scale(zoom);
+    image(fxEchoLayer, -width / 2, -height / 2, width, height);
+    pop();
+  } else if (fx === 'surrealismo') {
+    // Espelhamento Rorschach + deslocamento onirico
+    const halfW = floor(width / 2);
+    ctx.save();
+    ctx.globalAlpha = 0.72 * amt;
+    ctx.translate(width, 0);
+    ctx.scale(-1, 1);
+    ctx.filter = `hue-rotate(${floor(sin(t * 0.4) * 60)}deg) contrast(125%)`;
+    ctx.drawImage(canvas, 0, 0, halfW, height, 0, 0, halfW, height);
+    ctx.restore();
+  }
+}
+
+function applyPostEffects() {
+  if (postEffectFade < 1.0 && prevPostEffect !== activePostEffect) {
+    applySinglePostEffect(prevPostEffect, 1.0 - postEffectFade);
+    applySinglePostEffect(activePostEffect, postEffectFade);
+  } else {
+    applySinglePostEffect(activePostEffect, 1.0);
+  }
+}
+
 function renderActById(actId) {
   if (actId === 1) drawAct1Constellation();
   else if (actId === 2) drawAct2Party();
@@ -600,6 +686,7 @@ function draw() {
   smoothKinectBlend = lerp(smoothKinectBlend, appState.kinectBlend || 0, 0.08);
   if (actFade < 1.0) actFade = min(1.0, actFade + 0.035);
   if (blendFade < 1.0) blendFade = min(1.0, blendFade + 0.035);
+  if (postEffectFade < 1.0) postEffectFade = min(1.0, postEffectFade + 0.04);
 
   const fadeAlpha = activeAct === 4 ? 18 : (activeAct === 2 || activeAct === 5 ? 36 : 26);
   background(0, 0, 0, fadeAlpha);
@@ -636,6 +723,7 @@ function draw() {
   image(drawLayer, 0, 0);
 
   updateBurstParticles();
+  applyPostEffects();
   pop();
 
   if (screenFlash > 0.01) {
