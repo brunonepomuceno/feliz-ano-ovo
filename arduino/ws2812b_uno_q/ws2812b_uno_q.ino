@@ -84,7 +84,7 @@ void parseCommand(const String &cmd) {
       burstR = cmd.substring(2, p1).toInt();
       burstG = cmd.substring(p1 + 1, p2).toInt();
       burstB = cmd.substring(p2 + 1).toInt();
-      burstFrames = 25;
+      burstFrames = 95;
     }
   }
 }
@@ -114,10 +114,16 @@ void loop() {
   lastFrame = millis();
 
   if (burstFrames > 0) {
-    float fade = burstFrames / 25.0;
+    float fade = burstFrames / 95.0;
     for (int i = 0; i < NUM_LEDS; i++) {
-      strip.setPixelColor(
-          i, strip.Color(burstR * fade, burstG * fade, burstB * fade));
+      if (burstFrames > 82) {
+        strip.setPixelColor(i, strip.Color(255, 255, 255));
+      } else if (random(10) < 3) {
+        strip.setPixelColor(i, strip.Color(255 * fade, 255 * fade, 255 * fade));
+      } else {
+        strip.setPixelColor(
+            i, strip.Color(burstR * fade * 0.7, burstG * fade * 0.7, burstB * fade * 0.7));
+      }
     }
     strip.show();
     burstFrames--;

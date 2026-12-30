@@ -39,6 +39,7 @@ const CAM_W = 320;
 const CAM_H = 240;
 
 // Audio
+let audioCtx = null;
 let audioAnalyser = null;
 let audioData = null;
 let audioLevel = 0;
@@ -51,6 +52,10 @@ let floatingWishes = [];
 let rainDrops = [];
 let drawLayer;
 let burstParticles = [];
+let burstRockets = [];
+let shockwaves = [];
+let screenFlash = 0;
+let shakeAmount = 0;
 let midnightTriggered = false;
 
 function connectWS() {
@@ -135,15 +140,107 @@ function updateHUD(custom) {
 
 async function initAudio() {
   try {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    const src = ctx.createMediaStreamSource(stream);
-    audioAnalyser = ctx.createAnalyser();
+    const src = audioCtx.createMediaStreamSource(stream);
+    audioAnalyser = audioCtx.createAnalyser();
     audioAnalyser.fftSize = 256;
     src.connect(audioAnalyser);
     audioData = new Uint8Array(audioAnalyser.frequencyBinCount);
   } catch (err) {
     console.warn('Áudio indisponível:', err);
+  }
+}
+
+function ensureAudioCtx() {
+  if (!audioCtx) {
+    try {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    } catch {
+      return null;
+    }
+  }
+  if (audioCtx.state === 'suspended') {
+    audioCtx.resume().catch(() => {});
+  }
+  return audioCtx;
+}
+
+function playHiTechFireworkSound(delaySec = 0, panVal = 0, intensity = 1.0) {
+  const ctx = ensureAudioCtx();
+  if (!ctx) return;
+
+  const now = ctx.currentTime + delaySec;
+  const panner = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+  if (panner) {
+    panner.pan.setValueAtTime(constrain(panVal, -0.9, 0.9), now);
+    panner.connect(ctx.destination);
+  }
+  const out = panner || ctx.destination;
+
+  // 1. Sub-bass shockwave boom
+  const subOsc = ctx.createOscillator();
+  const subGain = ctx.createGain();
+  subOsc.type = 'sine';
+  subOsc.frequency.setValueAtTime(105 * intensity, now);
+  subOsc.frequency.exponentialRampToValueAtTime(26, now + 0.75);
+  subGain.gain.setValueAtTime(0.001, now);
+  subGain.gain.linearRampToValueAtTime(0.65 * intensity, now + 0.015);
+  subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
+  subOsc.connect(subGain).connect(out);
+  subOsc.start(now);
+  subOsc.stop(now + 0.9);
+
+  // 2. Hi-tech synth whistle / sweep
+  const sweepOsc = ctx.createOscillator();
+  const sweepGain = ctx.createGain();
+  sweepOsc.type = 'triangle';
+  sweepOsc.frequency.setValueAtTime(260, now);
+  sweepOsc.frequency.exponentialRampToValueAtTime(1800, now + 0.22);
+  sweepGain.gain.setValueAtTime(0.001, now);
+  sweepGain.gain.linearRampToValueAtTime(0.14 * intensity, now + 0.04);
+  sweepGain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+  sweepOsc.connect(sweepGain).connect(out);
+  sweepOsc.start(now);
+  sweepOsc.stop(now + 0.3);
+
+  // 3. Noise burst + crackle shimmer
+  const bufLen = floor(ctx.sampleRate * 1.1);
+  const noiseBuf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+  const data = noiseBuf.getChannelData(0);
+  for (let i = 0; i < bufLen; i++) {
+    const env = Math.pow(1 - i / bufLen, 2.2);
+    const crackle = random() < 0.04 ? 1.0 : 0.35;
+    data[i] = (Math.random() * 2 - 1) * env * crackle;
+  }
+  const noiseSrc = ctx.createBufferSource();
+  noiseSrc.buffer = noiseBuf;
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.setValueAtTime(2400, now);
+  filter.frequency.exponentialRampToValueAtTime(650, now + 0.9);
+  filter.Q.value = 1.2;
+  const noiseGain = ctx.createGain();
+  noiseGain.gain.setValueAtTime(0.45 * intensity, now);
+  noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 1.05);
+  noiseSrc.connect(filter).connect(noiseGain).connect(out);
+  noiseSrc.start(now);
+
+  // 4. Acorde cristalino emocional no boom principal
+  if (intensity >= 0.95) {
+    const chord = [523.25, 659.25, 783.99, 987.77, 1174.66];
+    for (const freq of chord) {
+      const cOsc = ctx.createOscillator();
+      const cGain = ctx.createGain();
+      cOsc.type = 'sine';
+      cOsc.frequency.setValueAtTime(freq, now + 0.05);
+      cGain.gain.setValueAtTime(0.001, now + 0.05);
+      cGain.gain.linearRampToValueAtTime(0.055, now + 0.25);
+      cGain.gain.exponentialRampToValueAtTime(0.0008, now + 2.4);
+      cOsc.connect(cGain).connect(ctx.destination);
+      cOsc.start(now + 0.05);
+      cOsc.stop(now + 2.5);
+    }
   }
 }
 
@@ -306,19 +403,65 @@ function drawRemoteStroke(stroke) {
   );
 }
 
-function triggerBurst(hexColor) {
+function spawnFireworkDetonation(cx, cy, hexColor, count = 140, power = 1.0) {
   const cols = getPaletteColors();
-  for (let i = 0; i < 180; i++) {
+  screenFlash = max(screenFlash, 0.55 * power);
+  shakeAmount = max(shakeAmount, 14 * power);
+
+  shockwaves.push({
+    x: cx,
+    y: cy,
+    r: 10,
+    maxR: max(width, height) * (0.45 + 0.35 * power),
+    life: 1.0,
+    col: hexColor || random(cols)
+  });
+
+  for (let i = 0; i < count; i++) {
     const angle = random(TWO_PI);
-    const speed = random(2, 16);
+    const speed = pow(random(), 0.55) * (14 * power) + 1.5;
+    const isSpark = i % 4 === 0;
     burstParticles.push({
-      x: width / 2,
-      y: height / 2,
+      x: cx,
+      y: cy,
+      px: cx,
+      py: cy,
       vx: cos(angle) * speed,
       vy: sin(angle) * speed,
       life: 1.0,
-      size: random(3, 10),
-      col: hexColor && i % 2 === 0 ? hexColor : random(cols)
+      decay: random(0.008, 0.018),
+      size: isSpark ? random(2.5, 5.5) : random(1.5, 3.5),
+      col: isSpark ? '#ffffff' : (hexColor && i % 3 === 0 ? hexColor : random(cols)),
+      twinkle: random() < 0.35
+    });
+  }
+}
+
+function triggerBurst(hexColor) {
+  const cols = getPaletteColors();
+  spawnFireworkDetonation(width * 0.5, height * 0.44, hexColor || cols[0], 220, 1.35);
+  playHiTechFireworkSound(0, 0, 1.0);
+
+  const salvos = [
+    { delay: 220, nx: 0.25, ny: 0.34, pan: -0.6, pwr: 0.85 },
+    { delay: 480, nx: 0.75, ny: 0.32, pan: 0.6, pwr: 0.9 },
+    { delay: 780, nx: 0.38, ny: 0.26, pan: -0.3, pwr: 0.95 },
+    { delay: 1120, nx: 0.64, ny: 0.28, pan: 0.35, pwr: 0.95 },
+    { delay: 1480, nx: 0.2, ny: 0.42, pan: -0.75, pwr: 0.8 },
+    { delay: 1850, nx: 0.8, ny: 0.4, pan: 0.75, pwr: 0.85 },
+    { delay: 2250, nx: 0.5, ny: 0.3, pan: 0, pwr: 1.25 }
+  ];
+
+  for (const s of salvos) {
+    burstRockets.push({
+      x: width * s.nx + random(-40, 40),
+      y: height,
+      targetY: height * s.ny,
+      triggerAt: millis() + s.delay,
+      pan: s.pan,
+      pwr: s.pwr,
+      col: random(cols),
+      launched: false
     });
   }
 }
@@ -367,6 +510,14 @@ function draw() {
   const fadeAlpha = appState.act === 4 ? 18 : (appState.act === 2 || appState.act === 5 ? 36 : 26);
   background(0, 0, 0, fadeAlpha);
 
+  push();
+  if (shakeAmount > 0.2) {
+    translate(random(-shakeAmount, shakeAmount), random(-shakeAmount, shakeAmount));
+    shakeAmount *= 0.86;
+  } else {
+    shakeAmount = 0;
+  }
+
   if (appState.act === 1) drawAct1Constellation();
   else if (appState.act === 2) drawAct2Party();
   else if (appState.act === 3) drawAct3Portal();
@@ -386,6 +537,14 @@ function draw() {
   image(drawLayer, 0, 0);
 
   updateBurstParticles();
+  pop();
+
+  if (screenFlash > 0.01) {
+    noStroke();
+    fill(255, 255, 255, screenFlash * 150);
+    rect(0, 0, width, height);
+    screenFlash *= 0.82;
+  }
 
   if (frameCount % 60 === 0) updateHUD();
 }
@@ -648,21 +807,65 @@ function drawAct6Glitch() {
 }
 
 function updateBurstParticles() {
-  noStroke();
+  const nowMs = millis();
+
+  for (let i = burstRockets.length - 1; i >= 0; i--) {
+    const rk = burstRockets[i];
+    if (nowMs >= rk.triggerAt) {
+      if (!rk.launched) {
+        rk.launched = true;
+        playHiTechFireworkSound(0, rk.pan, rk.pwr);
+      }
+      const prevY = rk.y;
+      rk.y = lerp(rk.y, rk.targetY, 0.22);
+      const c = color(rk.col);
+      stroke(255, 255, 255, 220);
+      strokeWeight(2);
+      line(rk.x, prevY, rk.x, rk.y);
+      stroke(red(c), green(c), blue(c), 120);
+      strokeWeight(5);
+      line(rk.x, prevY, rk.x, rk.y);
+
+      if (abs(rk.y - rk.targetY) < 14) {
+        spawnFireworkDetonation(rk.x, rk.targetY, rk.col, floor(150 * rk.pwr), rk.pwr);
+        burstRockets.splice(i, 1);
+      }
+    }
+  }
+
+  noFill();
+  for (let i = shockwaves.length - 1; i >= 0; i--) {
+    const sw = shockwaves[i];
+    sw.r = lerp(sw.r, sw.maxR, 0.14);
+    sw.life -= 0.032;
+    if (sw.life <= 0) {
+      shockwaves.splice(i, 1);
+      continue;
+    }
+    const c = color(sw.col);
+    stroke(red(c), green(c), blue(c), sw.life * 200);
+    strokeWeight(1.5 + sw.life * 2);
+    circle(sw.x, sw.y, sw.r * 2);
+  }
+
   for (let i = burstParticles.length - 1; i >= 0; i--) {
     const b = burstParticles[i];
+    b.px = b.x;
+    b.py = b.y;
     b.x += b.vx;
     b.y += b.vy;
-    b.vx *= 0.97;
-    b.vy *= 0.97;
-    b.life -= 0.012;
+    b.vx *= 0.955;
+    b.vy = b.vy * 0.955 + 0.11;
+    b.life -= b.decay;
     if (b.life <= 0) {
       burstParticles.splice(i, 1);
       continue;
     }
+    if (b.twinkle && random() < 0.35) continue;
     const c = color(b.col);
-    fill(red(c), green(c), blue(c), b.life * 255);
-    circle(b.x, b.y, b.size * b.life * 2);
+    stroke(red(c), green(c), blue(c), b.life * 255);
+    strokeWeight(b.size * b.life);
+    line(b.px, b.py, b.x, b.y);
   }
 }
 
