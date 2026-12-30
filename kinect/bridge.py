@@ -174,7 +174,7 @@ async def run_bridge():
     print(f"[Kinect] Biblioteca carregada. Conectando em {WS_URL}...")
 
     remote_state = {"kinectBlend": 0.0, "kinectCutout": True, "kinectAutoTilt": True}
-    tilt_state = {"angle": 0, "last_move": 0.0, "reset_requested": False}
+    tilt_state = {"angle": 0, "last_move": 0.0, "reset_requested": False, "manual_target": None}
 
     async def listen_state(ws):
         async for raw in ws:
@@ -188,6 +188,9 @@ async def run_bridge():
                     remote_state["kinectAutoTilt"] = bool(st.get("kinectAutoTilt", True))
                 elif t == "kinect_reset_tilt":
                     tilt_state["reset_requested"] = True
+                elif t == "kinect_set_tilt":
+                    angle = max(-25, min(25, int(round(float(msg.get("angle", 0))))))
+                    tilt_state["manual_target"] = angle
             except Exception:
                 pass
 
@@ -237,10 +240,21 @@ async def run_bridge():
                     now_t = time.monotonic()
                     if tilt_state["reset_requested"]:
                         tilt_state["reset_requested"] = False
+                        tilt_state["manual_target"] = None
                         tilt_state["angle"] = 0
                         tilt_state["last_move"] = now_t
                         await asyncio.to_thread(lib.freenect_sync_set_tilt_degs, 0, 0)
+                        await ws.send(json.dumps({"type": "kinect_tilt_update", "angle": 0}))
                         print("[Kinect] Motor centralizado (0°)")
+                    elif tilt_state["manual_target"] is not None and (now_t - tilt_state["last_move"] >= 0.25):
+                        target = tilt_state["manual_target"]
+                        tilt_state["manual_target"] = None
+                        if target != tilt_state["angle"]:
+                            tilt_state["angle"] = target
+                            tilt_state["last_move"] = now_t
+                            await asyncio.to_thread(lib.freenect_sync_set_tilt_degs, target, 0)
+                            await ws.send(json.dumps({"type": "kinect_tilt_update", "angle": target}))
+                            print(f"[Kinect] Motor manual -> {target}°")
                     elif (
                         remote_state["kinectAutoTilt"]
                         and depth_payload["active"] > 10
@@ -254,6 +268,7 @@ async def run_bridge():
                                 tilt_state["angle"] = new_angle
                                 tilt_state["last_move"] = now_t
                                 await asyncio.to_thread(lib.freenect_sync_set_tilt_degs, new_angle, 0)
+                                await ws.send(json.dumps({"type": "kinect_tilt_update", "angle": new_angle}))
                                 print(f"[Kinect] Motor tilt -> {new_angle}°")
 
                     await asyncio.sleep(1 / 24)

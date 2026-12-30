@@ -28,6 +28,7 @@ const state = {
   kinectBlend: 0, // 0..1 opacidade da imagem real do kinect
   kinectCutout: true, // recorta o fundo usando profundidade do kinect
   kinectAutoTilt: true, // motor do kinect acompanha verticalmente a pessoa
+  kinectTilt: 0, // angulo atual do motor (-25 a +25)
   videoBlendMode: 'screen', // 'screen' | 'add' | 'normal' | 'difference'
   countdownEnd: null, // timestamp ms
   wishes: ['2027', 'Saúde', 'Alegria', 'Luz'],
@@ -104,7 +105,22 @@ wss.on('connection', (ws) => {
         break;
       }
       case 'kinect_reset_tilt': {
+        state.kinectTilt = 0;
         broadcast({ type: 'kinect_reset_tilt' }, ws);
+        broadcast({ type: 'kinect_tilt_update', angle: 0 });
+        break;
+      }
+      case 'kinect_set_tilt': {
+        const angle = Math.max(-25, Math.min(25, Math.round(Number(msg.angle) || 0)));
+        state.kinectTilt = angle;
+        state.kinectAutoTilt = false;
+        broadcast({ type: 'state', state });
+        broadcast({ type: 'kinect_set_tilt', angle }, ws);
+        break;
+      }
+      case 'kinect_tilt_update': {
+        state.kinectTilt = Math.max(-25, Math.min(25, Math.round(Number(msg.angle) || 0)));
+        broadcast({ type: 'kinect_tilt_update', angle: state.kinectTilt }, ws);
         break;
       }
       case 'audio_energy': {

@@ -80,6 +80,8 @@
         <button style="padding:8px 12px;" onclick="send({ type: 'kinect_reset_tilt' })">0°</button>
       </div>
     </div>
+    <label style="margin-top:6px;">Ângulo do Motor (Manual): <span id="val-tilt">0°</span></label>
+    <input id="range-tilt" type="range" min="-25" max="25" step="1" value="0" oninput="setManualTilt(this.value)" />
 
     <label style="margin-top:8px;">Modo de Mesclagem (Photoshop):</label>
     <select id="select-blend" onchange="updateBlendMode(this.value)">
@@ -160,6 +162,7 @@
       ws.onmessage = (ev) => {
         const msg = JSON.parse(ev.data);
         if (msg.type === 'state') syncUI(msg.state);
+        else if (msg.type === 'kinect_tilt_update') updateTiltUI(msg.angle);
       };
     }
 
@@ -189,6 +192,18 @@
     function toggleAutoTilt() {
       currentAutoTilt = !currentAutoTilt;
       send({ type: 'set_state', patch: { kinectAutoTilt: currentAutoTilt } });
+    }
+
+    function setManualTilt(val) {
+      const deg = Number(val);
+      updateTiltUI(deg);
+      send({ type: 'kinect_set_tilt', angle: deg });
+    }
+
+    function updateTiltUI(deg) {
+      const sign = deg > 0 ? '+' : '';
+      document.getElementById('val-tilt').textContent = `${sign}${deg}°`;
+      document.getElementById('range-tilt').value = deg;
     }
 
     function updateBlendMode(mode) {
@@ -223,6 +238,9 @@
         const btnTilt = document.getElementById('btn-tilt');
         btnTilt.classList.toggle('active', currentAutoTilt);
         btnTilt.textContent = currentAutoTilt ? 'Ativo' : 'Desligado';
+      }
+      if (typeof state.kinectTilt === 'number') {
+        updateTiltUI(state.kinectTilt);
       }
       if (state.videoBlendMode) {
         document.getElementById('select-blend').value = state.videoBlendMode;
