@@ -20,10 +20,14 @@ app.get('/arte', (_req, res) => {
 });
 
 const state = {
-  act: 1, // 1: Constelacao, 2: Festa, 3: Portal (Contagem), 4: Espelho Liquido
+  act: 1, // 1: Constelacao, 2: Festa, 3: Portal, 4: Espelho, 5: Tunel Cosmico, 6: Matriz Glitch
   palette: 'dourado', // dourado | neon | aurora | fogo
   intensity: 0.75,
   audioGain: 1.0,
+  webcamBlend: 0, // 0..1 opacidade da imagem real da webcam
+  kinectBlend: 0, // 0..1 opacidade da imagem real do kinect
+  kinectCutout: true, // recorta o fundo usando profundidade do kinect
+  videoBlendMode: 'screen', // 'screen' | 'add' | 'normal' | 'difference'
   countdownEnd: null, // timestamp ms
   wishes: ['2027', 'Saúde', 'Alegria', 'Luz'],
   kinectActive: false,
@@ -91,6 +95,10 @@ wss.on('connection', (ws) => {
       case 'kinect_frame': {
         state.kinectActive = true;
         state.kinectSource = msg.source || 'kinect';
+        broadcast(msg, ws);
+        break;
+      }
+      case 'kinect_video': {
         broadcast(msg, ws);
         break;
       }

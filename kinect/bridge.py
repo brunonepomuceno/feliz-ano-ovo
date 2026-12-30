@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """
-Ponte Kinect (somente Depth / Stream 80) -> WebSocket -> Servidor Node.js
-Usa libfreenect_sync via ctypes (sem depender de bindings compilados para a versao exata do Python)
-e possui auto-reconexao caso o hub USB oscile.
+Ponte Kinect -> WebSocket -> Servidor Node.js
+- Por padrao le apenas Depth (Stream 70/80) para economizar banda USB.
+- Quando "Kinect Real" (> 0%) e ativado no painel /vj, passa a enviar tambem
+  a imagem RGB real (120x90 RGBA) com recorte opcional de fundo via profundidade.
 """
 
 import asyncio
+import base64
 import ctypes
 import json
 import os
-import time
 import websockets
 
 WS_URL = os.environ.get("WS_URL", "ws://localhost:3000")
@@ -18,13 +19,17 @@ LIB_PATHS = [
     "/usr/local/lib/libfreenect_sync.dylib",
 ]
 
-# Dimensoes nativas do Kinect v1 Depth (640x480) e grade reduzida (32x24)
 RAW_W = 640
 RAW_H = 480
 GRID_W = 32
 GRID_H = 24
 STEP_X = RAW_W // GRID_W
 STEP_Y = RAW_H // GRID_H
+
+RGB_W = 120
+RGB_H = 90
+RGB_STEP_X = RAW_W // RGB_W
+RGB_STEP_Y = RAW_H // RGB_H
 
 # Faixa de distancia util (valores 11-bit: ~380 = ~0.4m, ~1020 = ~3.5m, 2047 = invalido)
 MIN_DEPTH = 380
@@ -42,21 +47,28 @@ def load_freenect():
                 ctypes.c_int,
             ]
             lib.freenect_sync_get_depth.restype = ctypes.c_int
+            lib.freenect_sync_get_video.argtypes = [
+                ctypes.POINTER(ctypes.c_void_p),
+                ctypes.POINTER(ctypes.c_uint32),
+                ctypes.c_int,
+                ctypes.c_int,
+            ]
+            lib.freenect_sync_get_video.restype = ctypes.c_int
             lib.freenect_sync_stop.argtypes = []
             lib.freenect_sync_stop.restype = None
             return lib
     raise FileNotFoundError("libfreenect_sync.dylib nao encontrada em /opt/homebrew/lib ou /usr/local/lib")
 
 
-def read_depth_grid(lib):
+def read_kinect(lib, want_rgb=False, cutout=True):
     depth_ptr = ctypes.c_void_p()
     ts = ctypes.c_uint32()
     # fmt=0 => FREENECT_DEPTH_11BIT
     ret = lib.freenect_sync_get_depth(ctypes.byref(depth_ptr), ctypes.byref(ts), 0, 0)
     if ret != 0 or not depth_ptr.value:
-        return None
+        return None, None
 
-    buf = (ctypes.c_uint16 * (RAW_W * RAW_H)).from_address(depth_ptr.value)
+    depth_buf = (ctypes.c_uint16 * (RAW_W * RAW_H)).from_address(depth_ptr.value)
     grid = []
     sum_x = 0.0
     sum_y = 0.0
@@ -66,11 +78,9 @@ def read_depth_grid(lib):
         ry = gy * STEP_Y + STEP_Y // 2
         row_offset = ry * RAW_W
         for gx in range(GRID_W):
-            # Espelha horizontalmente para combinar com a projecao
             rx = (GRID_W - 1 - gx) * STEP_X + STEP_X // 2
-            d = buf[row_offset + rx]
+            d = depth_buf[row_offset + rx]
             if MIN_DEPTH <= d <= MAX_DEPTH:
-                # Mais perto = valor maior (0..1)
                 val = 1.0 - (d - MIN_DEPTH) / (MAX_DEPTH - MIN_DEPTH)
                 val = round(max(0.0, min(1.0, val)), 2)
             else:
@@ -86,7 +96,7 @@ def read_depth_grid(lib):
         "y": round(sum_y / active_count, 3) if active_count > 2 else 0.5,
         "energy": round(min(1.0, active_count / 140.0), 3),
     }
-    return {
+    depth_payload = {
         "type": "kinect_frame",
         "source": "kinect",
         "cols": GRID_W,
@@ -96,20 +106,76 @@ def read_depth_grid(lib):
         "active": active_count,
     }
 
+    rgb_payload = None
+    if want_rgb:
+        video_ptr = ctypes.c_void_p()
+        v_ts = ctypes.c_uint32()
+        # fmt=0 => FREENECT_VIDEO_RGB (640x480x3)
+        v_ret = lib.freenect_sync_get_video(ctypes.byref(video_ptr), ctypes.byref(v_ts), 0, 0)
+        if v_ret == 0 and video_ptr.value:
+            rgb_buf = (ctypes.c_uint8 * (RAW_W * RAW_H * 3)).from_address(video_ptr.value)
+            rgba = bytearray(RGB_W * RGB_H * 4)
+            out_idx = 0
+            for gy in range(RGB_H):
+                ry = gy * RGB_STEP_Y + RGB_STEP_Y // 2
+                row_px = ry * RAW_W
+                for gx in range(RGB_W):
+                    rx = (RGB_W - 1 - gx) * RGB_STEP_X + RGB_STEP_X // 2
+                    px = (row_px + rx) * 3
+                    rgba[out_idx] = rgb_buf[px]
+                    rgba[out_idx + 1] = rgb_buf[px + 1]
+                    rgba[out_idx + 2] = rgb_buf[px + 2]
+                    if cutout:
+                        d = depth_buf[row_px + rx]
+                        rgba[out_idx + 3] = 255 if (MIN_DEPTH <= d <= MAX_DEPTH) else 0
+                    else:
+                        rgba[out_idx + 3] = 255
+                    out_idx += 4
+
+            rgb_payload = {
+                "type": "kinect_video",
+                "w": RGB_W,
+                "h": RGB_H,
+                "rgba": base64.b64encode(bytes(rgba)).decode("ascii"),
+            }
+
+    return depth_payload, rgb_payload
+
 
 async def run_bridge():
     lib = load_freenect()
     print(f"[Kinect] Biblioteca carregada. Conectando em {WS_URL}...")
 
+    remote_state = {"kinectBlend": 0.0, "kinectCutout": True}
+
+    async def listen_state(ws):
+        async for raw in ws:
+            try:
+                msg = json.loads(raw)
+                if msg.get("type") == "state":
+                    st = msg.get("state", {})
+                    remote_state["kinectBlend"] = float(st.get("kinectBlend", 0.0))
+                    remote_state["kinectCutout"] = bool(st.get("kinectCutout", True))
+            except Exception:
+                pass
+
     while True:
+        listener_task = None
         try:
             async with websockets.connect(WS_URL, ping_interval=20, ping_timeout=20) as ws:
                 print("[Kinect] Conectado ao servidor WebSocket!")
+                listener_task = asyncio.create_task(listen_state(ws))
                 fail_streak = 0
                 frame_count = 0
+
                 while True:
-                    payload = await asyncio.to_thread(read_depth_grid, lib)
-                    if payload is None:
+                    want_rgb = remote_state["kinectBlend"] > 0.02 and (frame_count % 2 == 0)
+                    cutout = remote_state["kinectCutout"]
+
+                    depth_payload, rgb_payload = await asyncio.to_thread(
+                        read_kinect, lib, want_rgb, cutout
+                    )
+                    if depth_payload is None:
                         fail_streak += 1
                         if fail_streak >= 10:
                             print("[Kinect] Perda de sinal USB — reiniciando stream...")
@@ -123,11 +189,17 @@ async def run_bridge():
                     fail_streak = 0
                     frame_count += 1
                     if frame_count % 48 == 0:
-                        print(f"[Kinect] OK | pontos ativos: {payload['active']}/{GRID_W * GRID_H} | centro: ({payload['center']['x']}, {payload['center']['y']})")
-                    await ws.send(json.dumps(payload))
+                        rgb_status = "RGB+Depth" if remote_state["kinectBlend"] > 0.02 else "Depth"
+                        print(f"[Kinect] OK ({rgb_status}) | pontos: {depth_payload['active']}/{GRID_W * GRID_H}")
+
+                    await ws.send(json.dumps(depth_payload))
+                    if rgb_payload is not None:
+                        await ws.send(json.dumps(rgb_payload))
                     await asyncio.sleep(1 / 24)
         except Exception as exc:
             print(f"[Kinect] Erro/Desconexao ({exc}). Tentando novamente em 2s...")
+            if listener_task:
+                listener_task.cancel()
             try:
                 await asyncio.to_thread(lib.freenect_sync_stop)
             except Exception:

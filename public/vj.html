@@ -23,8 +23,8 @@
     }
     .section h2 { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.08em; color: #9aa3b2; margin: 0 0 10px; }
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    button {
-      padding: 14px 10px;
+    button, select {
+      padding: 13px 10px;
       border: 1px solid #2b3242;
       border-radius: 10px;
       background: #202634;
@@ -34,11 +34,13 @@
       cursor: pointer;
       touch-action: manipulation;
     }
+    select { width: 100%; margin-top: 4px; }
     button.active { background: #ffd166; color: #111; border-color: #ffd166; }
     button.danger { background: #e63946; border-color: #e63946; }
     button.accent { background: #06d6a0; color: #111; border-color: #06d6a0; }
     label { display: block; font-size: 0.9rem; margin-bottom: 6px; color: #cdd3de; }
     input[type="range"] { width: 100%; margin-bottom: 10px; accent-color: #ffd166; }
+    .row { display: flex; align-items: center; justify-content: space-between; margin: 8px 0; }
     #status { font-size: 0.8rem; color: #7f8899; margin-bottom: 12px; }
   </style>
 </head>
@@ -53,7 +55,31 @@
       <button data-act="2" onclick="setAct(2)">2. Festa / Áudio</button>
       <button data-act="3" onclick="setAct(3)">3. O Portal</button>
       <button data-act="4" onclick="setAct(4)">4. Espelho Líquido</button>
+      <button data-act="5" onclick="setAct(5)">5. Túnel Cósmico</button>
+      <button data-act="6" onclick="setAct(6)">6. Matriz Glitch</button>
     </div>
+  </div>
+
+  <div class="section">
+    <h2>Câmeras Reais (Mesclar com Efeitos)</h2>
+    <label>Webcam Real: <span id="val-cam">0%</span></label>
+    <input id="range-cam" type="range" min="0" max="1" step="0.05" value="0" oninput="updateWebcamBlend(this.value)" />
+
+    <label>Kinect Real (RGB): <span id="val-kin">0%</span></label>
+    <input id="range-kin" type="range" min="0" max="1" step="0.05" value="0" oninput="updateKinectBlend(this.value)" />
+
+    <div class="row">
+      <label style="margin:0;">Recortar Fundo do Kinect (só pessoas)</label>
+      <button id="btn-cutout" class="active" style="padding:8px 14px;" onclick="toggleCutout()">Ativo</button>
+    </div>
+
+    <label style="margin-top:8px;">Modo de Mesclagem:</label>
+    <select id="select-blend" onchange="updateBlendMode(this.value)">
+      <option value="screen">Screen (Brilho Suave)</option>
+      <option value="add">Add (Luz / Neon)</option>
+      <option value="normal">Normal (Sobrepor)</option>
+      <option value="difference">Difference (Psicodélico)</option>
+    </select>
   </div>
 
   <div class="section">
@@ -87,6 +113,8 @@
 
   <script>
     let ws;
+    let currentCutout = true;
+
     function connect() {
       const proto = location.protocol === 'https:' ? 'wss' : 'ws';
       ws = new WebSocket(`${proto}://${location.host}`);
@@ -105,16 +133,27 @@
       if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
     }
 
-    function setAct(act) {
-      send({ type: 'set_state', patch: { act } });
+    function setAct(act) { send({ type: 'set_state', patch: { act } }); }
+    function setPalette(palette) { send({ type: 'set_state', patch: { palette } }); }
+    function startCountdown(seconds) { send({ type: 'start_countdown', seconds }); }
+
+    function updateWebcamBlend(val) {
+      document.getElementById('val-cam').textContent = Math.round(val * 100) + '%';
+      send({ type: 'set_state', patch: { webcamBlend: Number(val) } });
     }
 
-    function setPalette(palette) {
-      send({ type: 'set_state', patch: { palette } });
+    function updateKinectBlend(val) {
+      document.getElementById('val-kin').textContent = Math.round(val * 100) + '%';
+      send({ type: 'set_state', patch: { kinectBlend: Number(val) } });
     }
 
-    function startCountdown(seconds) {
-      send({ type: 'start_countdown', seconds });
+    function toggleCutout() {
+      currentCutout = !currentCutout;
+      send({ type: 'set_state', patch: { kinectCutout: currentCutout } });
+    }
+
+    function updateBlendMode(mode) {
+      send({ type: 'set_state', patch: { videoBlendMode: mode } });
     }
 
     function updateIntensity(val) {
@@ -134,6 +173,15 @@
       document.querySelectorAll('[data-pal]').forEach(b => {
         b.classList.toggle('active', b.dataset.pal === state.palette);
       });
+      if (typeof state.kinectCutout === 'boolean') {
+        currentCutout = state.kinectCutout;
+        const btn = document.getElementById('btn-cutout');
+        btn.classList.toggle('active', currentCutout);
+        btn.textContent = currentCutout ? 'Ativo' : 'Desligado';
+      }
+      if (state.videoBlendMode) {
+        document.getElementById('select-blend').value = state.videoBlendMode;
+      }
     }
 
     connect();
