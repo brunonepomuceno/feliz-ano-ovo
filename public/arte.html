@@ -3,67 +3,81 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>Mural da Virada — Desenhe e Mande Desejos</title>
+  <title>ECOS // MURAL — Nothing OS</title>
   <style>
-    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    * { box-sizing: border-box; }
     html, body {
       margin: 0;
       padding: 0;
       height: 100%;
-      background: #0b0d12;
-      color: #fff;
+      background: #000000;
+      color: #f5f5f7;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
       display: flex;
       flex-direction: column;
       overflow: hidden;
     }
     header {
       padding: 12px 14px;
-      background: #151923;
+      background: #121214;
+      border-bottom: 1px solid #27272b;
       display: flex;
       gap: 8px;
       align-items: center;
     }
     input[type="text"] {
       flex: 1;
-      padding: 10px 12px;
-      border-radius: 8px;
-      border: 1px solid #2b3344;
-      background: #0b0d12;
-      color: #fff;
-      font-size: 1rem;
-    }
-    button {
-      padding: 10px 14px;
-      border-radius: 8px;
-      border: none;
-      background: #ffd166;
-      color: #111;
-      font-weight: 700;
+      padding: 11px 16px;
+      border-radius: 999px;
+      border: 1px solid #27272b;
+      background: #000000;
+      color: #f5f5f7;
       font-size: 0.95rem;
+      outline: none;
+    }
+    input[type="text"]:focus { border-color: #f5f5f7; }
+    button {
+      padding: 11px 18px;
+      border-radius: 999px;
+      border: 1px solid #f5f5f7;
+      background: #f5f5f7;
+      color: #000000;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-weight: 700;
+      font-size: 0.85rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
       cursor: pointer;
     }
     .colors {
       display: flex;
-      gap: 8px;
-      padding: 8px 14px;
-      background: #11141c;
+      gap: 10px;
+      padding: 10px 14px;
+      background: #0a0a0c;
+      border-bottom: 1px solid #27272b;
       align-items: center;
-      font-size: 0.85rem;
-      color: #9aa3b2;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.78rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #8e8e93;
     }
     .dot {
       width: 26px;
       height: 26px;
       border-radius: 50%;
-      border: 2px solid transparent;
+      border: 2px solid #27272b;
       cursor: pointer;
+      transition: transform 0.12s ease;
     }
-    .dot.active { border-color: #fff; transform: scale(1.12); }
+    .dot.active { border-color: #fff; transform: scale(1.15); }
     canvas {
       flex: 1;
       width: 100%;
       touch-action: none;
-      background: radial-gradient(circle at center, #141824 0%, #07080c 100%);
+      background-color: #000000;
+      background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+      background-size: 18px 18px;
     }
   </style>
 </head>
@@ -73,11 +87,12 @@
     <button onclick="sendWish()">Enviar</button>
   </header>
   <div class="colors">
-    <span>Desenhe na parede:</span>
+    <span>Pincel</span>
     <div class="dot active" style="background:#ffd166" onclick="pickColor('#ffd166', this)"></div>
     <div class="dot" style="background:#00f5d4" onclick="pickColor('#00f5d4', this)"></div>
     <div class="dot" style="background:#f15bb5" onclick="pickColor('#f15bb5', this)"></div>
     <div class="dot" style="background:#ffffff" onclick="pickColor('#ffffff', this)"></div>
+    <button onclick="clearBoard()" style="margin-left:auto; background:#1b1b1f; color:#f5f5f7; border-color:#27272b; padding:7px 14px; font-size:0.75rem;">Limpar Lousa</button>
   </div>
   <canvas id="pad"></canvas>
 
@@ -121,6 +136,13 @@
       if (!text || !ws || ws.readyState !== 1) return;
       ws.send(JSON.stringify({ type: 'add_wish', text }));
       input.value = '';
+    }
+
+    function clearBoard() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (ws && ws.readyState === 1) {
+        ws.send(JSON.stringify({ type: 'clear_drawing' }));
+      }
     }
 
     function getPos(e) {

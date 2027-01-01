@@ -3,55 +3,76 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>QR Codes — Ecos da Virada (Modo Offline)</title>
+  <title>ECOS // QR — Nothing OS</title>
   <style>
-    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    * { box-sizing: border-box; }
     body {
       margin: 0;
-      padding: 28px 18px;
-      background: #0b0d12;
-      color: #f4f4f6;
+      padding: 32px 18px;
+      background-color: #000000;
+      background-image: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+      background-size: 16px 16px;
+      color: #f5f5f7;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
       text-align: center;
     }
-    h1 { color: #ffd166; margin: 0 0 8px; font-size: 1.6rem; }
-    p.sub { color: #9aa3b2; margin: 0 0 24px; font-size: 0.95rem; }
+    h1 {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: #f5f5f7;
+      margin: 0 0 8px;
+      font-size: 1.35rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+    p.sub { color: #8e8e93; margin: 0 0 28px; font-size: 0.92rem; }
     .cards {
       display: flex;
       flex-wrap: wrap;
       justify-content: center;
-      gap: 22px;
+      gap: 20px;
       max-width: 820px;
       margin: 0 auto;
     }
     .card {
-      background: #171b24;
-      border: 1px solid #2b3242;
-      border-radius: 14px;
-      padding: 20px;
+      background: #121214;
+      border: 1px solid #27272b;
+      border-radius: 26px;
+      padding: 24px;
       width: 340px;
     }
-    .card h2 { margin: 0 0 6px; font-size: 1.15rem; color: #fff; }
-    .card p { margin: 0 0 14px; font-size: 0.85rem; color: #9aa3b2; }
+    .card h2 {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      margin: 0 0 6px;
+      font-size: 0.95rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #f5f5f7;
+    }
+    .card p { margin: 0 0 16px; font-size: 0.85rem; color: #8e8e93; }
     .card img {
       width: 240px;
       height: 240px;
       background: #fff;
-      padding: 8px;
-      border-radius: 10px;
+      padding: 10px;
+      border-radius: 18px;
     }
     .url {
-      margin-top: 12px;
+      margin-top: 14px;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 0.85rem;
-      color: #06d6a0;
+      font-size: 0.82rem;
+      color: #d71921;
+      background: #1b1b1f;
+      border: 1px solid #27272b;
+      padding: 8px 12px;
+      border-radius: 999px;
       word-break: break-all;
     }
   </style>
 </head>
 <body>
-  <h1>Ecos da Virada — Acesso na Rede Local</h1>
-  <p class="sub">Conecte os celulares/tablets no mesmo Wi-Fi (mesmo sem internet) e aponte a câmera:</p>
-  <div id="cards" class="cards">Carregando QR Codes...</div>
+  <h1>ECOS DA VIRADA // REDE LOCAL</h1>
+  <p class="sub">Conecte os celulares e tablets no mesmo Wi-Fi (mesmo offline) e aponte a câmera:</p>
+  <div id="cards" class="cards">Gerando QR Codes...</div>
 
   <script>
     async function loadQR() {

@@ -58,11 +58,30 @@ const state = {
   postEffect: 'nenhum', // nenhum | psicodelico | acido | derretido | keyzado | delirios | surrealismo
   faceEffect: 'nenhum', // nenhum | olho_gigante | boca_monstro | cabeca_balao | espelho_alien | mascara_cyber | glitch_facial
   ledEffect: 0, // 0: Sincronizado, 1: DUAL Sweep, 2: Strobe Cinetico, 3: Scanner, 4: Pulso Central, 5: Flicker Industrial
+  ytUrl: '',
+  ytVideoId: '',
+  ytQueue: [], // [{ id, url }]
+  ytIndex: 0,
+  ytBlend: 0,
+  ytMuted: false,
+  ytVolume: 80,
+  ytPlaying: true,
+  ytQuality: 'default',
+  ytControls: false,
+  ytCaptions: false,
   countdownEnd: null, // timestamp ms
   wishes: ['2027', 'Saúde', 'Alegria', 'Luz'],
   kinectActive: false,
   kinectSource: 'none' // 'kinect' | 'webcam' | 'none'
 };
+
+function extractYouTubeId(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  if (/^[a-zA-Z0-9_-]{11}$/.test(s)) return s;
+  const m = s.match(/(?:youtube\.com\/(?:watch\?.*v=|embed\/|shorts\/|live\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
+  return m ? m[1] : '';
+}
 
 function broadcast(payload, excludeWs = null) {
   const raw = JSON.stringify(payload);
@@ -120,6 +139,109 @@ wss.on('connection', (ws) => {
       }
       case 'reload_projection': {
         broadcast({ type: 'reload_projection' });
+        break;
+      }
+      case 'set_youtube': {
+        const url = String(msg.url || '').trim();
+        const vid = extractYouTubeId(url);
+        state.ytUrl = url;
+        if (vid) {
+          state.ytQueue = [{ id: vid, url }];
+          state.ytIndex = 0;
+          state.ytVideoId = vid;
+          state.ytPlaying = true;
+        } else {
+          state.ytQueue = [];
+          state.ytIndex = 0;
+          state.ytVideoId = '';
+          state.ytPlaying = false;
+        }
+        broadcast({ type: 'state', state });
+        break;
+      }
+      case 'yt_queue_add': {
+        const url = String(msg.url || '').trim();
+        const vid = extractYouTubeId(url);
+        if (vid) {
+          state.ytQueue.push({ id: vid, url });
+          if (!state.ytVideoId) {
+            state.ytIndex = 0;
+            state.ytVideoId = vid;
+            state.ytUrl = url;
+            state.ytPlaying = true;
+          }
+          broadcast({ type: 'state', state });
+        }
+        break;
+      }
+      case 'yt_queue_play': {
+        const idx = Number(msg.index);
+        if (idx >= 0 && idx < state.ytQueue.length) {
+          state.ytIndex = idx;
+          state.ytVideoId = state.ytQueue[idx].id;
+          state.ytUrl = state.ytQueue[idx].url;
+          state.ytPlaying = true;
+          broadcast({ type: 'state', state });
+        }
+        break;
+      }
+      case 'yt_queue_remove': {
+        const idx = Number(msg.index);
+        if (idx >= 0 && idx < state.ytQueue.length) {
+          state.ytQueue.splice(idx, 1);
+          if (state.ytQueue.length === 0) {
+            state.ytIndex = 0;
+            state.ytVideoId = '';
+            state.ytUrl = '';
+            state.ytPlaying = false;
+          } else {
+            state.ytIndex = Math.min(state.ytIndex, state.ytQueue.length - 1);
+            state.ytVideoId = state.ytQueue[state.ytIndex].id;
+            state.ytUrl = state.ytQueue[state.ytIndex].url;
+          }
+          broadcast({ type: 'state', state });
+        }
+        break;
+      }
+      case 'yt_next': {
+        if (state.ytQueue.length > 0) {
+          state.ytIndex = (state.ytIndex + 1) % state.ytQueue.length;
+          state.ytVideoId = state.ytQueue[state.ytIndex].id;
+          state.ytUrl = state.ytQueue[state.ytIndex].url;
+          state.ytPlaying = true;
+          broadcast({ type: 'state', state });
+        }
+        break;
+      }
+      case 'yt_control': {
+        if (msg.action === 'play') state.ytPlaying = true;
+        else if (msg.action === 'pause') state.ytPlaying = false;
+        broadcast({ type: 'yt_control', action: msg.action, volume: state.ytVolume, muted: state.ytMuted });
+        broadcast({ type: 'state', state });
+        break;
+      }
+      case 'reset_all': {
+        Object.assign(state, {
+          act: 1,
+          palette: 'dourado',
+          intensity: 0.75,
+          audioGain: 1.0,
+          webcamBlend: 0,
+          kinectBlend: 0,
+          kinectCutout: true,
+          kinectAutoTilt: true,
+          kinectTilt: 0,
+          videoBlendMode: 'screen',
+          postEffect: 'nenhum',
+          faceEffect: 'nenhum',
+          ledEffect: 0,
+          ytBlend: 0,
+          countdownEnd: null
+        });
+        broadcast({ type: 'state', state });
+        broadcast({ type: 'clear_drawing' });
+        broadcast({ type: 'kinect_reset_tilt' });
+        broadcast({ type: 'kinect_tilt_update', angle: 0 });
         break;
       }
       case 'kinect_frame': {

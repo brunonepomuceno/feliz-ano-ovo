@@ -3,14 +3,16 @@
 Projeto 100% software livre e editável pelo terminal para projeção interativa de Ano Novo com **Kinect v1**, **Webcam**, **Arduino UNO (WS2812B)** e **Tablets (Android e iPadOS)**.
 
 ## Estrutura
-- `server/index.js`: Servidor Node.js (Express + WebSockets) para projeção, tablets e LEDs.
-- `public/index.html` e `public/sketch.js`: Projeção em `p5.js` (6 atos + fogos hi-tech na virada + 17 modos de mesclagem estilo Photoshop + faders suaves + fusão simultânea de Kinect e Webcam).
-- `public/vj.html`: Painel de controle VJ (`/vj` no Android ou iPad), com controle de atos, paletas, câmeras reais, mesclagem, motor do Kinect e ajustes finos (intensidade até 255% e ganho de microfone até 6.0x).
-- `public/arte.html`: Mural de desejos e desenho ao vivo (`/arte` no outro tablet).
-- `kinect/bridge.py`: Ponte Python para Kinect v1 via `libfreenect_sync.dylib` (Depth + RGB/Depth-Cam fallback + motor auto-seguir vertical + auto-reconexão).
-- `arduino/ws2812b_uno_q/ws2812b_uno_q.ino`: Sketch para fita LED `WS2812B` no **Arduino UNO**.
-- `arduino/uno_ws_bridge.py`: Ponte WebSocket → Serial para o Arduino UNO no Mac.
-- `start.sh` / `restart.sh` / `stop.sh`: Scripts para subir, reiniciar e encerrar todos os serviços juntos.
+- `server/index.js`: Servidor Node.js (Express + WebSockets) para projeção, tablets, fila do YouTube e LEDs.
+- `public/index.html` e `public/sketch.js`: Projeção em `p5.js` (6 atos + explosão `00:00!` com áudios offline em `public/audio/` + 17 modos de mesclagem estilo Photoshop + 6 efeitos de pós-processamento + camada de vídeo YouTube via `YT.Player` + faders suaves + fusão simultânea de Kinect e Webcam).
+- `public/face_fx.js`: Motor de distorção facial por malha triangular (`88` triângulos sobre MediaPipe FaceMesh) e máscaras AR.
+- `public/vj.html`: Painel de controle VJ (`/vj`) com interface Bento Grid estilo Nothing OS (atos, paletas, câmeras reais, mesclagem, efeitos visuais/faciais, motor do Kinect, playlist/controles do YouTube, **Resetar Tudo** e ajustes finos até `255%` e `6.0x`).
+- `public/arte.html`: Mural de desejos e lousa de desenho ao vivo (`/arte`) com botão **Limpar Lousa**.
+- `public/qr.html`: Gerador local de QR Codes (`/qr`) para acesso rápido na rede sem internet.
+- `kinect/bridge.py`: Ponte Python para Kinect v1 via `libfreenect_sync.dylib` (Depth + Depth-Cam fallback + motor auto-seguir vertical + auto-reconexão).
+- `arduino/ws2812b_uno_q/ws2812b_uno_q.ino`: Sketch para fita LED `WS2812B` no **Arduino UNO** (com `BRIGHTNESS 45` seguro para USB, fader de paleta e 5 efeitos estilo NONOTAK).
+- `arduino/uno_ws_bridge.py`: Ponte WebSocket → Serial para o Arduino UNO no Mac (com reabertura automática da porta serial).
+- `start.sh` / `restart.sh` / `stop.sh`: Scripts para subir (incluindo `--sem-kinect`), reiniciar e encerrar todos os serviços juntos.
 
 ---
 

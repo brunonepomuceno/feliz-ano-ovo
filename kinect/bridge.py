@@ -111,12 +111,14 @@ def read_kinect(lib, want_rgb=False, cutout=True):
 
     rgb_payload = None
     if want_rgb:
-        video_ptr = ctypes.c_void_p()
-        v_ts = ctypes.c_uint32()
-        # fmt=0 => FREENECT_VIDEO_RGB (640x480x3)
-        v_ret = lib.freenect_sync_get_video(ctypes.byref(video_ptr), ctypes.byref(v_ts), 0, 0)
         rgba = bytearray(RGB_W * RGB_H * 4)
         out_idx = 0
+        use_hw_rgb = os.environ.get("KINECT_HW_RGB", "0") == "1"
+        v_ret = -1
+        video_ptr = ctypes.c_void_p()
+        if use_hw_rgb:
+            v_ts = ctypes.c_uint32()
+            v_ret = lib.freenect_sync_get_video(ctypes.byref(video_ptr), ctypes.byref(v_ts), 0, 0)
 
         if v_ret == 0 and video_ptr.value:
             rgb_buf = (ctypes.c_uint8 * (RAW_W * RAW_H * 3)).from_address(video_ptr.value)
@@ -218,12 +220,11 @@ async def run_bridge():
                     if depth_payload is None:
                         fail_streak += 1
                         if fail_streak >= 10:
-                            print("[Kinect] Perda de sinal USB — reiniciando stream...")
-                            await asyncio.to_thread(lib.freenect_sync_stop)
+                            print("[Kinect] Aguardando reconexao USB...")
                             fail_streak = 0
-                            await asyncio.sleep(1.5)
+                            await asyncio.sleep(2.0)
                         else:
-                            await asyncio.sleep(0.05)
+                            await asyncio.sleep(0.1)
                         continue
 
                     fail_streak = 0
@@ -276,10 +277,6 @@ async def run_bridge():
             print(f"[Kinect] Erro/Desconexao ({exc}). Tentando novamente em 2s...")
             if listener_task:
                 listener_task.cancel()
-            try:
-                await asyncio.to_thread(lib.freenect_sync_stop)
-            except Exception:
-                pass
             await asyncio.sleep(2.0)
 
 

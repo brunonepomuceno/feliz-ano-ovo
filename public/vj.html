@@ -3,192 +3,422 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>Painel VJ — Ecos da Virada</title>
+  <title>ECOS // VJ — Nothing OS</title>
   <style>
-    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    :root {
+      --bg: #000000;
+      --card: #121214;
+      --card-inner: #1b1b1f;
+      --border: #27272b;
+      --ink: #f5f5f7;
+      --muted: #8e8e93;
+      --red: #d71921;
+      --red-glow: rgba(215, 25, 33, 0.35);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
     body {
       margin: 0;
-      padding: 16px;
-      background: #0d0f14;
-      color: #f4f4f6;
-      max-width: 680px;
+      padding: 18px;
+      background-color: var(--bg);
+      background-image: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+      background-size: 16px 16px;
+      color: var(--ink);
+      font-family: var(--sans);
+      max-width: 1120px;
       margin-inline: auto;
     }
-    h1 { font-size: 1.25rem; margin: 0 0 12px; color: #ffd166; }
-    .section {
-      background: #171b24;
-      border-radius: 12px;
-      padding: 14px;
-      margin-bottom: 14px;
+
+    /* Header estilo Nothing OS */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 16px 20px;
+      margin-bottom: 16px;
     }
-    .section h2 { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.08em; color: #9aa3b2; margin: 0 0 10px; }
-    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .rec-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--red);
+      box-shadow: 0 0 12px var(--red-glow);
+    }
+    h1 {
+      font-family: var(--mono);
+      font-size: 1.05rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      margin: 0;
+      color: var(--ink);
+    }
+    #status {
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--muted);
+      background: var(--card-inner);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 999px;
+    }
+
+    /* Bento Grid */
+    .bento {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 14px;
+      align-items: start;
+    }
+    .bento-col {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .section {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 18px;
+    }
+    .section h2 {
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+      color: var(--muted);
+      margin: 0 0 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .section h2::before {
+      content: "";
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
     button, select {
-      padding: 13px 10px;
-      border: 1px solid #2b3242;
-      border-radius: 10px;
-      background: #202634;
-      color: #fff;
-      font-size: 0.95rem;
-      font-weight: 600;
+      padding: 12px 12px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: var(--card-inner);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 0.88rem;
+      font-weight: 500;
       cursor: pointer;
       touch-action: manipulation;
+      transition: transform 0.12s ease, background 0.15s ease, color 0.15s ease;
     }
-    select { width: 100%; margin-top: 4px; }
-    button.active { background: #ffd166; color: #111; border-color: #ffd166; }
-    button.danger { background: #e63946; border-color: #e63946; }
-    button.accent { background: #06d6a0; color: #111; border-color: #06d6a0; }
-    label { display: block; font-size: 0.9rem; margin-bottom: 6px; color: #cdd3de; }
-    input[type="range"] { width: 100%; margin-bottom: 10px; accent-color: #ffd166; }
-    .row { display: flex; align-items: center; justify-content: space-between; margin: 8px 0; }
-    #status { font-size: 0.8rem; color: #7f8899; margin-bottom: 12px; }
+    button:active { transform: scale(0.97); }
+    select {
+      width: 100%;
+      margin-top: 4px;
+      border-radius: 14px;
+      padding: 12px 14px;
+    }
+    button.active {
+      background: var(--ink);
+      color: #000;
+      border-color: var(--ink);
+      font-weight: 700;
+    }
+    button.danger {
+      background: var(--red);
+      color: #fff;
+      border-color: var(--red);
+      font-family: var(--mono);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      font-weight: 700;
+      box-shadow: 0 0 18px var(--red-glow);
+    }
+    button.accent {
+      background: var(--card-inner);
+      color: var(--ink);
+      border-color: #48484f;
+      font-family: var(--mono);
+      font-size: 0.82rem;
+    }
+
+    label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      margin: 12px 0 6px;
+      color: var(--muted);
+    }
+    label span {
+      color: var(--ink);
+      font-weight: 700;
+    }
+    input[type="range"] {
+      width: 100%;
+      margin-bottom: 8px;
+      accent-color: var(--red);
+      height: 6px;
+      cursor: pointer;
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--card-inner);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 10px 12px;
+      margin: 8px 0;
+    }
+    .row label {
+      margin: 0;
+      font-size: 0.75rem;
+    }
+    .divider {
+      height: 1px;
+      background: var(--border);
+      margin: 14px 0;
+    }
   </style>
 </head>
 <body>
-  <h1>Painel VJ — Ecos da Virada</h1>
-  <div id="status">Conectando ao servidor...</div>
-
-  <div class="section">
-    <h2>Atos da Noite</h2>
-    <div class="grid">
-      <button data-act="1" onclick="setAct(1)">1. Constelação</button>
-      <button data-act="2" onclick="setAct(2)">2. Festa / Áudio</button>
-      <button data-act="3" onclick="setAct(3)">3. O Portal</button>
-      <button data-act="4" onclick="setAct(4)">4. Espelho Líquido</button>
-      <button data-act="5" onclick="setAct(5)">5. Túnel Cósmico</button>
-      <button data-act="6" onclick="setAct(6)">6. Matriz Glitch</button>
+  <header class="topbar">
+    <div class="brand">
+      <div class="rec-dot"></div>
+      <h1>ECOS DA VIRADA // PAINEL VJ</h1>
     </div>
-  </div>
+    <div id="status">Conectando...</div>
+  </header>
 
-  <div class="section">
-    <h2>Câmeras Reais (Mesclar com Efeitos)</h2>
-    <label>Webcam Real: <span id="val-cam">0%</span></label>
-    <input id="range-cam" type="range" min="0" max="1" step="0.05" value="0" oninput="updateWebcamBlend(this.value)" />
+  <main class="bento">
+    <!-- Coluna 1: Atos + Contagem + Ajustes Finos -->
+    <div class="bento-col">
+      <div class="section">
+        <h2>Atos da Noite</h2>
+        <div class="grid">
+          <button data-act="1" onclick="setAct(1)">1. Constelação</button>
+          <button data-act="2" onclick="setAct(2)">2. Festa / Áudio</button>
+          <button data-act="3" onclick="setAct(3)">3. O Portal</button>
+          <button data-act="4" onclick="setAct(4)">4. Espelho Líquido</button>
+          <button data-act="5" onclick="setAct(5)">5. Túnel Cósmico</button>
+          <button data-act="6" onclick="setAct(6)">6. Matriz Glitch</button>
+        </div>
+      </div>
 
-    <label>Kinect Real (RGB): <span id="val-kin">0%</span></label>
-    <input id="range-kin" type="range" min="0" max="1" step="0.05" value="0" oninput="updateKinectBlend(this.value)" />
+      <div class="section">
+        <h2>Contagem &amp; Disparo</h2>
+        <div class="grid" style="margin-bottom: 10px;">
+          <button class="accent" onclick="startCountdown(10)">Teste 10s</button>
+          <button class="accent" onclick="startCountdown(120)">Contagem 2m</button>
+          <button class="danger" onclick="send({ type: 'trigger_burst', color: '#ffd166' })">Explosão 00:00!</button>
+          <button onclick="send({ type: 'clear_drawing' })">Limpar Desenhos</button>
+          <button onclick="send({ type: 'reload_projection' })">Recarregar Projeção</button>
+          <button onclick="send({ type: 'reset_all' })">Resetar Tudo</button>
+        </div>
+      </div>
 
-    <div class="row">
-      <label style="margin:0;">Recortar Fundo do Kinect (só pessoas)</label>
-      <button id="btn-cutout" class="active" style="padding:8px 14px;" onclick="toggleCutout()">Ativo</button>
-    </div>
+      <div class="section">
+        <h2>Ajustes Finos</h2>
+        <label>Intensidade Visual <span id="val-int">75%</span></label>
+        <input id="range-int" type="range" min="0.2" max="2.55" step="0.05" value="0.75" oninput="updateIntensity(this.value)" />
+        <label>Ganho do Microfone <span id="val-gain">1.0x</span></label>
+        <input id="range-gain" type="range" min="0.2" max="6.0" step="0.1" value="1.0" oninput="updateGain(this.value)" />
+      </div>
 
-    <div class="row">
-      <label style="margin:0;">Motor Kinect Auto-Seguir (Vertical)</label>
-      <div style="display:flex; gap:8px;">
-        <button id="btn-tilt" class="active" style="padding:8px 14px;" onclick="toggleAutoTilt()">Ativo</button>
-        <button style="padding:8px 12px;" onclick="send({ type: 'kinect_reset_tilt' })">0°</button>
+      <div class="section">
+        <h2>Vídeo YouTube (Layer)</h2>
+        <input id="yt-url" type="text" placeholder="Cole o link do YouTube..." style="width:100%; padding:11px 14px; border-radius:999px; border:1px solid var(--border); background:#000; color:var(--ink); font-size:0.85rem; margin-bottom:8px;" />
+        <div class="grid" style="margin-bottom:8px;">
+          <button class="active" onclick="loadYouTube()">Tocar Agora</button>
+          <button onclick="addYouTubeQueue()">+ Na Fila</button>
+          <button onclick="send({ type: 'yt_control', action: 'play' })">▶ Play</button>
+          <button onclick="send({ type: 'yt_control', action: 'pause' })">⏸ Pause</button>
+          <button onclick="send({ type: 'yt_next' })">⏭ Próximo</button>
+          <button onclick="clearYouTube()">Limpar Fila</button>
+        </div>
+        <div id="yt-queue-list" style="display:flex; flex-direction:column; gap:6px; margin-bottom:8px;"></div>
+        <label>Opacidade YouTube (Fader) <span id="val-yt">0%</span></label>
+        <input id="range-yt" type="range" min="0" max="1" step="0.05" value="0" oninput="updateYtBlend(this.value)" />
+        <label>Volume YouTube <span id="val-yt-vol">80%</span></label>
+        <input id="range-yt-vol" type="range" min="0" max="100" step="2" value="80" oninput="updateYtVolume(this.value)" />
+        <div class="row">
+          <label>Áudio do YouTube</label>
+          <button id="btn-yt-mute" class="active" style="padding:7px 14px;" onclick="toggleYtMute()">Com Áudio</button>
+        </div>
+        <div class="row">
+          <label>Engrenagem ⚙️ (Qualidade na Tela)</label>
+          <button id="btn-yt-ctrl" style="padding:7px 14px;" onclick="toggleYtControls()">Oculto</button>
+        </div>
+        <div class="row">
+          <label>Legendas (CC)</label>
+          <button id="btn-yt-cc" style="padding:7px 14px;" onclick="toggleYtCaptions()">Desligada</button>
+        </div>
+        <label>Qualidade Preferida</label>
+        <select id="select-yt-qual" onchange="updateYtQuality(this.value)">
+          <option value="default">Automático</option>
+          <option value="hd1080">1080p (Full HD)</option>
+          <option value="hd720">720p (HD)</option>
+          <option value="large">480p</option>
+          <option value="medium">360p</option>
+        </select>
       </div>
     </div>
-    <label style="margin-top:6px;">Ângulo do Motor (Manual): <span id="val-tilt">0°</span></label>
-    <input id="range-tilt" type="range" min="-25" max="25" step="1" value="0" oninput="setManualTilt(this.value)" />
 
-    <label style="margin-top:8px;">Modo de Mesclagem (Photoshop):</label>
-    <select id="select-blend" onchange="updateBlendMode(this.value)">
-      <optgroup label="Normal">
-        <option value="source-over">Normal</option>
-      </optgroup>
-      <optgroup label="Escurecer">
-        <option value="darken">Escurecer</option>
-        <option value="multiply">Multiplicação</option>
-        <option value="color-burn">Superexposição de Cores</option>
-      </optgroup>
-      <optgroup label="Clarear">
-        <option value="lighten">Clarear</option>
-        <option value="screen" selected>Divisão (Screen)</option>
-        <option value="color-dodge">Subexposição de Cores</option>
-        <option value="lighter">Subexposição Linear (Adicionar)</option>
-      </optgroup>
-      <optgroup label="Contraste">
-        <option value="overlay">Sobrepor</option>
-        <option value="soft-light">Luz Indireta</option>
-        <option value="hard-light">Luz Direta</option>
-      </optgroup>
-      <optgroup label="Comparação">
-        <option value="difference">Diferença</option>
-        <option value="exclusion">Exclusão</option>
-      </optgroup>
-      <optgroup label="Componente (Cor / Luz)">
-        <option value="hue">Matiz</option>
-        <option value="saturation">Saturação</option>
-        <option value="color">Cor</option>
-        <option value="luminosity">Luminosidade</option>
-      </optgroup>
-    </select>
+    <!-- Coluna 2: Cameras, Motor, Mesclagem, Efeitos -->
+    <div class="bento-col">
+      <div class="section">
+        <h2>Câmeras &amp; Kinect</h2>
+        <label style="margin-top:0;">Webcam Real <span id="val-cam">0%</span></label>
+        <input id="range-cam" type="range" min="0" max="1" step="0.05" value="0" oninput="updateWebcamBlend(this.value)" />
 
-    <label style="margin-top:12px;">Efeitos Visuais (Pós-Processamento):</label>
-    <div class="grid" style="margin-top:6px;">
-      <button data-fx="nenhum" class="active" onclick="setPostEffect('nenhum')">Limpo (Sem Efeito)</button>
-      <button data-fx="psicodelico" onclick="setPostEffect('psicodelico')">Psicodélico</button>
-      <button data-fx="acido" onclick="setPostEffect('acido')">Ácido</button>
-      <button data-fx="derretido" onclick="setPostEffect('derretido')">Derretido</button>
-      <button data-fx="keyzado" onclick="setPostEffect('keyzado')">Keyzado</button>
-      <button data-fx="delirios" onclick="setPostEffect('delirios')">Delírios</button>
-      <button data-fx="surrealismo" onclick="setPostEffect('surrealismo')">Surrealismo</button>
+        <label>Kinect Real (RGB) <span id="val-kin">0%</span></label>
+        <input id="range-kin" type="range" min="0" max="1" step="0.05" value="0" oninput="updateKinectBlend(this.value)" />
+
+        <div class="row">
+          <label>Recortar Fundo Kinect</label>
+          <button id="btn-cutout" class="active" style="padding:7px 14px;" onclick="toggleCutout()">Ativo</button>
+        </div>
+
+        <div class="row">
+          <label>Motor Auto-Seguir</label>
+          <div style="display:flex; gap:6px;">
+            <button id="btn-tilt" class="active" style="padding:7px 14px;" onclick="toggleAutoTilt()">Ativo</button>
+            <button style="padding:7px 12px;" onclick="send({ type: 'kinect_reset_tilt' })">0°</button>
+          </div>
+        </div>
+
+        <label>Ângulo Motor (Manual) <span id="val-tilt">0°</span></label>
+        <input id="range-tilt" type="range" min="-25" max="25" step="1" value="0" oninput="setManualTilt(this.value)" />
+
+        <div class="divider"></div>
+
+        <label style="margin-top:0;">Modo de Mesclagem (Photoshop)</label>
+        <select id="select-blend" onchange="updateBlendMode(this.value)">
+          <optgroup label="Normal">
+            <option value="source-over">Normal</option>
+          </optgroup>
+          <optgroup label="Escurecer">
+            <option value="darken">Escurecer</option>
+            <option value="multiply">Multiplicação</option>
+            <option value="color-burn">Superexposição de Cores</option>
+          </optgroup>
+          <optgroup label="Clarear">
+            <option value="lighten">Clarear</option>
+            <option value="screen" selected>Divisão (Screen)</option>
+            <option value="color-dodge">Subexposição de Cores</option>
+            <option value="lighter">Subexposição Linear (Adicionar)</option>
+          </optgroup>
+          <optgroup label="Contraste">
+            <option value="overlay">Sobrepor</option>
+            <option value="soft-light">Luz Indireta</option>
+            <option value="hard-light">Luz Direta</option>
+          </optgroup>
+          <optgroup label="Comparação">
+            <option value="difference">Diferença</option>
+            <option value="exclusion">Exclusão</option>
+          </optgroup>
+          <optgroup label="Componente (Cor / Luz)">
+            <option value="hue">Matiz</option>
+            <option value="saturation">Saturação</option>
+            <option value="color">Cor</option>
+            <option value="luminosity">Luminosidade</option>
+          </optgroup>
+        </select>
+      </div>
+
+      <div class="section">
+        <h2>Efeitos Visuais (Pós-Processamento)</h2>
+        <div class="grid">
+          <button data-fx="nenhum" class="active" onclick="setPostEffect('nenhum')">Limpo</button>
+          <button data-fx="psicodelico" onclick="setPostEffect('psicodelico')">Psicodélico</button>
+          <button data-fx="acido" onclick="setPostEffect('acido')">Ácido</button>
+          <button data-fx="derretido" onclick="setPostEffect('derretido')">Derretido</button>
+          <button data-fx="keyzado" onclick="setPostEffect('keyzado')">Keyzado</button>
+          <button data-fx="delirios" onclick="setPostEffect('delirios')">Delírios</button>
+          <button data-fx="surrealismo" onclick="setPostEffect('surrealismo')">Surrealismo</button>
+        </div>
+
+        <div class="divider"></div>
+
+        <label style="margin-top:0;">Efeitos Faciais (Rosto / Câmera)</label>
+        <div class="grid">
+          <button data-face="nenhum" class="active" onclick="setFaceEffect('nenhum')">Desligado</button>
+          <button data-face="olho_gigante" onclick="setFaceEffect('olho_gigante')">Olhos Gigantes</button>
+          <button data-face="boca_monstro" onclick="setFaceEffect('boca_monstro')">Boca Monstro</button>
+          <button data-face="espelho_alien" onclick="setFaceEffect('espelho_alien')">Alien (Mesh)</button>
+          <button data-face="face_swap" onclick="setFaceEffect('face_swap')">Troca Rosto (2+)</button>
+          <button data-face="low_poly" onclick="setFaceEffect('low_poly')">Low-Poly</button>
+          <button data-face="mascara_cyber" onclick="setFaceEffect('mascara_cyber')">Máscara Cyber</button>
+        </div>
+      </div>
     </div>
 
-    <label style="margin-top:12px;">Efeitos Faciais (Rosto / Câmera):</label>
-    <div class="grid" style="margin-top:6px;">
-      <button data-face="nenhum" class="active" onclick="setFaceEffect('nenhum')">Desligado</button>
-      <button data-face="olho_gigante" onclick="setFaceEffect('olho_gigante')">Olhos Gigantes (Mesh)</button>
-      <button data-face="boca_monstro" onclick="setFaceEffect('boca_monstro')">Boca Monstro (Mesh)</button>
-      <button data-face="espelho_alien" onclick="setFaceEffect('espelho_alien')">Alien (Mesh)</button>
-      <button data-face="face_swap" onclick="setFaceEffect('face_swap')">Troca de Rosto (2+)</button>
-      <button data-face="low_poly" onclick="setFaceEffect('low_poly')">Low-Poly / Cristal</button>
-      <button data-face="mascara_cyber" onclick="setFaceEffect('mascara_cyber')">Máscara AR Cyber</button>
-    </div>
-  </div>
+    <!-- Coluna 3: Paleta + LEDs NONOTAK -->
+    <div class="bento-col">
+      <div class="section">
+        <h2>Paleta de Cores (Projeção + LEDs)</h2>
+        <div class="grid">
+          <button data-pal="dourado" onclick="setPalette('dourado')">Dourado Virada</button>
+          <button data-pal="neon" onclick="setPalette('neon')">Neon Festa</button>
+          <button data-pal="aurora" onclick="setPalette('aurora')">Aurora</button>
+          <button data-pal="fogo" onclick="setPalette('fogo')">Fogo</button>
+        </div>
 
-  <div class="section">
-    <h2>Paleta de Cores (Projeção + LEDs)</h2>
-    <div class="grid">
-      <button data-pal="dourado" onclick="setPalette('dourado')">Dourado Virada</button>
-      <button data-pal="neon" onclick="setPalette('neon')">Neon Festa</button>
-      <button data-pal="aurora" onclick="setPalette('aurora')">Aurora</button>
-      <button data-pal="fogo" onclick="setPalette('fogo')">Fogo</button>
-    </div>
+        <div class="divider"></div>
 
-    <label style="margin-top:12px;">Efeitos Exclusivos de LED (Estilo NONOTAK):</label>
-    <div class="grid" style="margin-top:6px;">
-      <button data-led="0" class="active" onclick="setLedEffect(0)">Sincronizado (Padrão)</button>
-      <button data-led="1" onclick="setLedEffect(1)">DUAL Laser Sweep</button>
-      <button data-led="2" onclick="setLedEffect(2)">Strobe Cinético</button>
-      <button data-led="3" onclick="setLedEffect(3)">Scanner / Radar</button>
-      <button data-led="4" onclick="setLedEffect(4)">Pulso Central</button>
-      <button data-led="5" onclick="setLedEffect(5)">Flicker Industrial</button>
+        <label style="margin-top:0;">Efeitos Exclusivos de LED (NONOTAK)</label>
+        <div class="grid">
+          <button data-led="0" class="active" onclick="setLedEffect(0)">Sincronizado</button>
+          <button data-led="1" onclick="setLedEffect(1)">DUAL Sweep</button>
+          <button data-led="2" onclick="setLedEffect(2)">Strobe Cinético</button>
+          <button data-led="3" onclick="setLedEffect(3)">Scanner / Radar</button>
+          <button data-led="4" onclick="setLedEffect(4)">Pulso Central</button>
+          <button data-led="5" onclick="setLedEffect(5)">Flicker Industrial</button>
+        </div>
+      </div>
     </div>
-  </div>
-
-  <div class="section">
-    <h2>Contagem & Efeitos</h2>
-    <div class="grid" style="margin-bottom: 10px;">
-      <button class="accent" onclick="startCountdown(10)">Teste Contagem 10s</button>
-      <button class="accent" onclick="startCountdown(120)">Contagem 2 min</button>
-      <button class="danger" onclick="send({ type: 'trigger_burst', color: '#ffd166' })">Explosão 00:00!</button>
-      <button onclick="send({ type: 'clear_drawing' })">Limpar Desenhos</button>
-    </div>
-    <button style="width: 100%;" onclick="send({ type: 'reload_projection' })">Recarregar Projeção (após editar código)</button>
-  </div>
-
-  <div class="section">
-    <h2>Ajustes Finos</h2>
-    <label>Intensidade Visual: <span id="val-int">75%</span></label>
-    <input id="range-int" type="range" min="0.2" max="2.55" step="0.05" value="0.75" oninput="updateIntensity(this.value)" />
-    <label>Ganho do Microfone: <span id="val-gain">1.0x</span></label>
-    <input id="range-gain" type="range" min="0.2" max="6.0" step="0.1" value="1.0" oninput="updateGain(this.value)" />
-  </div>
+  </main>
 
   <script>
     let ws;
     let currentCutout = true;
     let currentAutoTilt = true;
+    let currentYtMuted = false;
+    let currentYtControls = false;
+    let currentYtCaptions = false;
 
     function connect() {
       const proto = location.protocol === 'https:' ? 'wss' : 'ws';
       ws = new WebSocket(`${proto}://${location.host}`);
-      ws.onopen = () => document.getElementById('status').textContent = 'Conectado em tempo real';
+      ws.onopen = () => document.getElementById('status').textContent = 'ONLINE · LIVE';
       ws.onclose = () => {
-        document.getElementById('status').textContent = 'Reconectando...';
+        document.getElementById('status').textContent = 'RECONECTANDO...';
         setTimeout(connect, 1500);
       };
       ws.onmessage = (ev) => {
@@ -261,6 +491,86 @@
       send({ type: 'set_state', patch: { audioGain: Number(val) } });
     }
 
+    function loadYouTube() {
+      const url = document.getElementById('yt-url').value.trim();
+      if (!url) return;
+      send({ type: 'set_youtube', url });
+      document.getElementById('yt-url').value = '';
+      if (Number(document.getElementById('range-yt').value) === 0) {
+        updateYtBlend(0.6);
+      }
+    }
+
+    function addYouTubeQueue() {
+      const url = document.getElementById('yt-url').value.trim();
+      if (!url) return;
+      send({ type: 'yt_queue_add', url });
+      document.getElementById('yt-url').value = '';
+      if (Number(document.getElementById('range-yt').value) === 0) {
+        updateYtBlend(0.6);
+      }
+    }
+
+    function renderYtQueue(queue, activeIdx) {
+      const el = document.getElementById('yt-queue-list');
+      if (!el) return;
+      el.innerHTML = '';
+      if (!Array.isArray(queue) || queue.length === 0) return;
+      queue.forEach((item, idx) => {
+        const isCurrent = idx === activeIdx;
+        const row = document.createElement('div');
+        row.className = 'row';
+        row.style.margin = '0';
+        row.style.padding = '6px 10px';
+        row.style.borderColor = isCurrent ? 'var(--ink)' : 'var(--border)';
+        row.innerHTML = `
+          <span onclick="send({ type: 'yt_queue_play', index: ${idx} })" style="cursor:pointer; font-family:var(--mono); font-size:0.76rem; color:${isCurrent ? 'var(--ink)' : 'var(--muted)'}; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1;">
+            ${isCurrent ? '▶ ' : ''}${idx + 1}. ${item.id}
+          </span>
+          <button onclick="send({ type: 'yt_queue_remove', index: ${idx} })" style="padding:3px 9px; font-size:0.7rem;">✕</button>
+        `;
+        el.appendChild(row);
+      });
+    }
+
+    function clearYouTube() {
+      document.getElementById('yt-url').value = '';
+      send({ type: 'set_youtube', url: '' });
+      updateYtBlend(0);
+    }
+
+    function updateYtBlend(val) {
+      document.getElementById('range-yt').value = val;
+      document.getElementById('val-yt').textContent = Math.round(val * 100) + '%';
+      send({ type: 'set_state', patch: { ytBlend: Number(val) } });
+    }
+
+    function updateYtVolume(val) {
+      const vol = Number(val);
+      document.getElementById('range-yt-vol').value = vol;
+      document.getElementById('val-yt-vol').textContent = vol + '%';
+      send({ type: 'set_state', patch: { ytVolume: vol, ytMuted: vol === 0 } });
+    }
+
+    function toggleYtMute() {
+      currentYtMuted = !currentYtMuted;
+      send({ type: 'set_state', patch: { ytMuted: currentYtMuted } });
+    }
+
+    function toggleYtControls() {
+      currentYtControls = !currentYtControls;
+      send({ type: 'set_state', patch: { ytControls: currentYtControls } });
+    }
+
+    function toggleYtCaptions() {
+      currentYtCaptions = !currentYtCaptions;
+      send({ type: 'set_state', patch: { ytCaptions: currentYtCaptions } });
+    }
+
+    function updateYtQuality(qual) {
+      send({ type: 'set_state', patch: { ytQuality: qual } });
+    }
+
     function syncUI(state) {
       document.querySelectorAll('[data-act]').forEach(b => {
         b.classList.toggle('active', Number(b.dataset.act) === state.act);
@@ -294,6 +604,54 @@
       }
       if (state.videoBlendMode) {
         document.getElementById('select-blend').value = state.videoBlendMode;
+      }
+      if (typeof state.intensity === 'number') {
+        document.getElementById('range-int').value = state.intensity;
+        document.getElementById('val-int').textContent = Math.round(state.intensity * 100) + '%';
+      }
+      if (typeof state.audioGain === 'number') {
+        document.getElementById('range-gain').value = state.audioGain;
+        document.getElementById('val-gain').textContent = Number(state.audioGain).toFixed(1) + 'x';
+      }
+      if (typeof state.webcamBlend === 'number') {
+        document.getElementById('range-cam').value = state.webcamBlend;
+        document.getElementById('val-cam').textContent = Math.round(state.webcamBlend * 100) + '%';
+      }
+      if (typeof state.kinectBlend === 'number') {
+        document.getElementById('range-kin').value = state.kinectBlend;
+        document.getElementById('val-kin').textContent = Math.round(state.kinectBlend * 100) + '%';
+      }
+      if (typeof state.ytBlend === 'number') {
+        document.getElementById('range-yt').value = state.ytBlend;
+        document.getElementById('val-yt').textContent = Math.round(state.ytBlend * 100) + '%';
+      }
+      if (typeof state.ytVolume === 'number') {
+        document.getElementById('range-yt-vol').value = state.ytVolume;
+        document.getElementById('val-yt-vol').textContent = state.ytVolume + '%';
+      }
+      if (typeof state.ytMuted === 'boolean') {
+        currentYtMuted = state.ytMuted;
+        const btnYt = document.getElementById('btn-yt-mute');
+        btnYt.classList.toggle('active', !currentYtMuted);
+        btnYt.textContent = currentYtMuted ? 'Mudo' : 'Com Áudio';
+      }
+      if (typeof state.ytControls === 'boolean') {
+        currentYtControls = state.ytControls;
+        const btnCtrl = document.getElementById('btn-yt-ctrl');
+        btnCtrl.classList.toggle('active', currentYtControls);
+        btnCtrl.textContent = currentYtControls ? 'Visível' : 'Oculto';
+      }
+      if (typeof state.ytCaptions === 'boolean') {
+        currentYtCaptions = state.ytCaptions;
+        const btnCc = document.getElementById('btn-yt-cc');
+        btnCc.classList.toggle('active', currentYtCaptions);
+        btnCc.textContent = currentYtCaptions ? 'Ligada' : 'Desligada';
+      }
+      if (state.ytQuality) {
+        document.getElementById('select-yt-qual').value = state.ytQuality;
+      }
+      if (Array.isArray(state.ytQueue)) {
+        renderYtQueue(state.ytQueue, state.ytIndex || 0);
       }
     }
 

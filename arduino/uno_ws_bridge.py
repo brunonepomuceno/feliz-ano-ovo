@@ -18,11 +18,13 @@ PALETTE_MAP = {"dourado": 0, "neon": 1, "aurora": 2, "fogo": 3}
 
 
 async def main():
-    ser = serial.Serial(SERIAL_PORT, BAUD, timeout=0.1)
-    print(f"[Arduino UNO] Serial aberta em {SERIAL_PORT}. Conectando em {WS_URL}...")
+    print(f"[Arduino UNO] Iniciando ponte para {SERIAL_PORT} -> {WS_URL}...")
 
     while True:
+        ser = None
         try:
+            ser = serial.Serial(SERIAL_PORT, BAUD, timeout=0.1)
+            print(f"[Arduino UNO] Serial aberta em {SERIAL_PORT}.")
             async with websockets.connect(WS_URL, ping_interval=20, ping_timeout=20) as ws:
                 print("[Arduino UNO] Conectado ao servidor visual!")
                 act = 1
@@ -59,6 +61,12 @@ async def main():
         except Exception as exc:
             print(f"[Arduino UNO] Reconectando ({exc})...")
             await asyncio.sleep(2.0)
+        finally:
+            if ser is not None:
+                try:
+                    ser.close()
+                except Exception:
+                    pass
 
 
 if __name__ == "__main__":

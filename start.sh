@@ -35,12 +35,15 @@ PIDS+=($!)
 
 sleep 1.5
 
-# 2. Ponte Kinect primeiro (para negociar USB sem concorrencia)
-echo "[start.sh] Iniciando ponte Kinect..."
-WS_URL="ws://localhost:3000" "$PYTHON_BIN" kinect/bridge.py &
-PIDS+=($!)
-
-sleep 3.0
+# 2. Ponte Kinect primeiro (pule com --sem-kinect se nao for usar)
+if [[ "${1:-}" != "--sem-kinect" ]]; then
+  echo "[start.sh] Iniciando ponte Kinect..."
+  WS_URL="ws://localhost:3000" "$PYTHON_BIN" kinect/bridge.py &
+  PIDS+=($!)
+  sleep 3.0
+else
+  echo "[start.sh] Modo --sem-kinect ativo (usando Webcam)."
+fi
 
 # 3. Ponte LEDs (Arduino UNO) — só sobe se a porta USB existir
 if [ -n "$SERIAL_PORT" ] && [ -e "$SERIAL_PORT" ]; then

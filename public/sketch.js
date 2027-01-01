@@ -20,6 +20,16 @@ let appState = {
   videoBlendMode: 'screen',
   postEffect: 'nenhum',
   faceEffect: 'nenhum',
+  ytVideoId: '',
+  ytQueue: [],
+  ytIndex: 0,
+  ytBlend: 0,
+  ytMuted: false,
+  ytVolume: 80,
+  ytPlaying: true,
+  ytQuality: 'default',
+  ytControls: false,
+  ytCaptions: false,
   countdownEnd: null,
   wishes: ['2027', 'Saúde', 'Alegria', 'Luz']
 };
@@ -68,6 +78,20 @@ let midnightTriggered = false;
 let smoothIntensity = 0.75;
 let smoothWebcamBlend = 0;
 let smoothKinectBlend = 0;
+let smoothYtBlend = 0;
+let currentYtId = '';
+let currentYtIndex = -1;
+let currentYtMuted = false;
+let currentYtVolume = 80;
+let currentYtQuality = 'default';
+let currentYtCaptions = false;
+let ytPlayer = null;
+let ytPlayerReady = false;
+let ytApiLoading = false;
+let lastYtStyleOp = '';
+let lastYtStyleBlend = '';
+let lastYtStylePtr = '';
+let lastYtNextMs = 0;
 let prevAct = 1;
 let activeAct = 1;
 let actFade = 1.0;
@@ -147,6 +171,11 @@ function connectWS() {
       triggerBurst(msg.color);
     } else if (msg.type === 'reload_projection') {
       location.reload();
+    } else if (msg.type === 'yt_control') {
+      if (ytPlayer && ytPlayerReady) {
+        if (msg.action === 'play') ytPlayer.playVideo();
+        else if (msg.action === 'pause') ytPlayer.pauseVideo();
+      }
     }
   };
 }
@@ -810,6 +839,160 @@ function applyPostEffects() {
   }
 }
 
+function toCssBlendMode(op) {
+  if (op === 'source-over') return 'normal';
+  if (op === 'lighter') return 'plus-lighter';
+  return op || 'screen';
+}
+
+function createYtPlayerInstance(videoId) {
+  if (typeof YT === 'undefined' || !YT.Player) return;
+  const targetMuted = Boolean(appState.ytMuted);
+  const targetVol = typeof appState.ytVolume === 'number' ? appState.ytVolume : 80;
+  const showCaptions = Boolean(appState.ytCaptions);
+
+  ytPlayerReady = false;
+  ytPlayer = new YT.Player('yt-player', {
+    width: '100%',
+    height: '100%',
+    videoId,
+    playerVars: {
+      autoplay: 1,
+      controls: 1,
+      rel: 0,
+      playsinline: 1,
+      cc_load_policy: showCaptions ? 1 : 0,
+      iv_load_policy: 3,
+      origin: location.origin
+    },
+    events: {
+      onReady: (ev) => {
+        ytPlayerReady = true;
+        if (targetMuted) ev.target.mute();
+        else ev.target.unMute();
+        ev.target.setVolume(targetVol);
+        ev.target.playVideo();
+      },
+      onStateChange: (ev) => {
+        if (ev.data === 0) { // ENDED
+          if (Array.isArray(appState.ytQueue) && appState.ytQueue.length > 1) {
+            if (millis() - lastYtNextMs > 2000) {
+              lastYtNextMs = millis();
+              if (ws && ws.readyState === 1) {
+                ws.send(JSON.stringify({ type: 'yt_next' }));
+              }
+            }
+          } else if (currentYtId) {
+            ev.target.seekTo(0);
+            ev.target.playVideo();
+          }
+        }
+      }
+    }
+  });
+}
+
+function ensureYtApiAndPlay(videoId) {
+  if (typeof YT !== 'undefined' && YT.Player) {
+    if (!ytPlayer) createYtPlayerInstance(videoId);
+    return;
+  }
+  if (ytApiLoading) return;
+  ytApiLoading = true;
+  window.onYouTubeIframeAPIReady = () => {
+    if (currentYtId) createYtPlayerInstance(currentYtId);
+  };
+  const tag = document.createElement('script');
+  tag.src = 'https://www.youtube.com/iframe_api';
+  document.head.appendChild(tag);
+}
+
+function updateYouTubeLayer() {
+  const layer = document.getElementById('yt-layer');
+  if (!layer) return;
+
+  const targetId = appState.ytVideoId || '';
+  const targetIndex = appState.ytIndex || 0;
+  const showControls = Boolean(appState.ytControls);
+  const showCaptions = Boolean(appState.ytCaptions);
+  const targetMuted = Boolean(appState.ytMuted);
+  const targetVol = typeof appState.ytVolume === 'number' ? appState.ytVolume : 80;
+  const targetQual = appState.ytQuality || 'default';
+
+  // Troca de video apenas quando o ID ou indice da fila muda
+  if (targetId !== currentYtId || targetIndex !== currentYtIndex) {
+    currentYtId = targetId;
+    currentYtIndex = targetIndex;
+    if (targetId) {
+      if (ytPlayer && ytPlayerReady) {
+        ytPlayer.loadVideoById(targetId);
+      } else {
+        ensureYtApiAndPlay(targetId);
+      }
+    } else if (ytPlayer && ytPlayerReady) {
+      ytPlayer.stopVideo();
+    }
+  }
+
+  // Aplica volume, mudo, qualidade e legendas sem reiniciar o video
+  if (targetId && ytPlayer && ytPlayerReady) {
+    if (targetMuted !== currentYtMuted) {
+      currentYtMuted = targetMuted;
+      if (targetMuted) ytPlayer.mute();
+      else ytPlayer.unMute();
+    }
+    if (targetVol !== currentYtVolume) {
+      currentYtVolume = targetVol;
+      ytPlayer.setVolume(targetVol);
+      if (targetVol > 0 && !targetMuted) ytPlayer.unMute();
+    }
+    if (targetQual !== currentYtQuality) {
+      currentYtQuality = targetQual;
+      if (typeof ytPlayer.setPlaybackQuality === 'function') {
+        ytPlayer.setPlaybackQuality(targetQual);
+      }
+    }
+    if (showCaptions !== currentYtCaptions) {
+      currentYtCaptions = showCaptions;
+      try {
+        if (showCaptions) ytPlayer.loadModule('captions');
+        else ytPlayer.unloadModule('captions');
+      } catch {}
+    }
+  }
+
+  if (!targetId || smoothYtBlend <= 0.005) {
+    if (lastYtStyleOp !== '0') {
+      layer.style.display = 'none';
+      layer.style.opacity = '0';
+      layer.style.pointerEvents = 'none';
+      lastYtStyleOp = '0';
+      lastYtStylePtr = 'none';
+    }
+    return;
+  }
+
+  const opStr = smoothYtBlend.toFixed(2);
+  const blendStr = toCssBlendMode(activeBlendOp);
+  const ptrStr = showControls ? 'auto' : 'none';
+
+  if (lastYtStyleOp === '0' || lastYtStyleOp === '') {
+    layer.style.display = 'block';
+  }
+  if (opStr !== lastYtStyleOp) {
+    layer.style.opacity = opStr;
+    lastYtStyleOp = opStr;
+  }
+  if (blendStr !== lastYtStyleBlend) {
+    layer.style.mixBlendMode = blendStr;
+    lastYtStyleBlend = blendStr;
+  }
+  if (ptrStr !== lastYtStylePtr) {
+    layer.style.pointerEvents = ptrStr;
+    lastYtStylePtr = ptrStr;
+  }
+}
+
 function renderActById(actId) {
   if (actId === 1) drawAct1Constellation();
   else if (actId === 2) drawAct2Party();
@@ -828,6 +1011,8 @@ function draw() {
   smoothIntensity = lerp(smoothIntensity, appState.intensity, 0.08);
   smoothWebcamBlend = lerp(smoothWebcamBlend, appState.webcamBlend || 0, 0.08);
   smoothKinectBlend = lerp(smoothKinectBlend, appState.kinectBlend || 0, 0.08);
+  smoothYtBlend = lerp(smoothYtBlend, appState.ytBlend || 0, 0.08);
+  updateYouTubeLayer();
   if (actFade < 1.0) actFade = min(1.0, actFade + 0.035);
   if (blendFade < 1.0) blendFade = min(1.0, blendFade + 0.035);
   if (postEffectFade < 1.0) postEffectFade = min(1.0, postEffectFade + 0.04);
